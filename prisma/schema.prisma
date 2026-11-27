@@ -1,0 +1,62 @@
+// DB の設計（くわしくは docs/superpowers/specs/2026-11-28-schedule-app-design.md の7章）
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Event {
+  id           String   @id @default(cuid())
+  // 日程ページの URL（/s/〇〇）の鍵。招待リンクでもある
+  token        String   @unique
+  title        String
+  // 行ける日を聞く期間（"YYYY-MM-DD"）
+  rangeStart   String
+  rangeEnd     String
+  // 昼・夜も聞くか
+  askTimeOfDay Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  members      Member[]
+
+  @@index([rangeEnd])
+}
+
+model Member {
+  id            String         @id @default(cuid())
+  eventId       String
+  event         Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  name          String
+  // 復帰用コードのハッシュ（HMAC-SHA256）
+  guestCodeHash String         @unique
+  submitted     Boolean        @default(false)
+  // 投票（1人1票）。voteSlot は "day" | "night"。時間帯を聞かない日程では null
+  voteDate      String?
+  voteSlot      String?
+  createdAt     DateTime       @default(now())
+  availability  Availability[]
+
+  @@index([eventId])
+}
+
+// 行ける日。slot は "day"（昼）・"night"（夜）・"both"（両方）
+model Availability {
+  id       String @id @default(cuid())
+  memberId String
+  member   Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  date     String
+  slot     String
+
+  @@unique([memberId, date])
+}
+
+// 回数の制限のための記録（IP アドレスは鍵付きハッシュにしてから保存する）
+model RateLimitHit {
+  id        String   @id @default(cuid())
+  key       String
+  createdAt DateTime @default(now())
+
+  @@index([key, createdAt])
+}

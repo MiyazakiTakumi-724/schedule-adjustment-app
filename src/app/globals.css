@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: "Zen Kaku Gothic New", "Hiragino Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "M PLUS 1", "Zen Kaku Gothic New", sans-serif;
+
+  /* 全体は緑系。ボタンなどの色（primary）は深い青緑にして、「両方」の緑（slot-both）と見分けられるようにする */
+  --color-ground: #E7F5EE;
+  --color-paper: #FBFEFC;
+  --color-ink: #10372B;
+  --color-ink-sub: #3A5F52;
+  --color-ink-muted: #50705F;
+  --color-ink-faint: #7B9A8B;
+  --color-primary: #0F766E;
+  --color-primary-hover: #0B5E58;
+  --color-line-soft: #CDEBDD;
+  --color-line-dashed: #93C9B1;
+  --color-danger: #C8382B;
+
+  /* 昼・夜・両方の塗り。白い字との差は 4.5:1 以上 */
+  --color-slot-day: #C8382B;
+  --color-slot-night: #2563C9;
+  --color-slot-both: #1F7A3D;
+
+  /* 旅行清算アプリの水色（案内のカードだけに使い、別のアプリだと分かるようにする） */
+  --color-travel: #1580C4;
+}
+
+body {
+  /* 横向きの iPhone で切り欠きに文字が隠れないようにする */
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  /* 最後の行に1〜2文字だけ残らないようにする */
+  text-wrap: pretty;
+}
+
+/* 見出し・ボタンなどの短い文は、日本語を文節の切れ目で改行する。
+   長い文章は行がガタガタになるので、ふつうの改行のまま。短い説明文には .phrase を付ける。対応していないブラウザでは今までどおり */
+:where(h1, h2, h3, h4, button, label, th, .phrase) {
+  word-break: auto-phrase;
+}
+
+/* 見出し用。M PLUS 1 の極太を少し字間を空けて使う */
+@utility heading {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
