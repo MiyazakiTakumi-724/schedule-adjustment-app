@@ -21,11 +21,13 @@ export async function generateMetadata({ params }) {
 
   const title = `『${event.title}』の日程調整`;
   const description = `${formatDateRange(event.rangeStart, event.rangeEnd)}。行ける日を付けて、みんなで日程を探しましょう。`;
+  // ページで openGraph を決めると、ルートのプレビュー画像（app/opengraph-image.js）が引き継がれないので、同じ画像を指定する
+  const image = { url: "/opengraph-image", width: 1200, height: 630, alt: "日程調整アプリ" };
   return {
     title: `${title} | 日程調整アプリ`,
     description,
-    openGraph: { title, description, siteName: "日程調整アプリ", type: "website" },
-    twitter: { card: "summary_large_image", title, description },
+    openGraph: { title, description, siteName: "日程調整アプリ", type: "website", images: [image] },
+    twitter: { card: "summary_large_image", title, description, images: [image.url] },
     robots,
   };
 }

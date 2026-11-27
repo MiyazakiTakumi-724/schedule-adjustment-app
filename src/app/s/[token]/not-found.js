@@ -3,6 +3,11 @@ import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import { primaryButtonClass } from "@/components/ui";
 
+export const metadata = {
+  title: "日程が見つかりません | 日程調整アプリ",
+  robots: { index: false, follow: false },
+};
+
 export default function EventNotFound() {
   return (
     <div className="flex min-h-screen flex-col">
