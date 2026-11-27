@@ -19,6 +19,11 @@ export function toDateString(date) {
   return date.toISOString().slice(0, 10);
 }
 
+// 日本時間での「今日」。日本はサマータイムがないので、UTC に9時間足した日付になる
+export function todayInJapan(now = new Date()) {
+  return toDateString(new Date(now.getTime() + 9 * 60 * 60 * 1000));
+}
+
 export function addDays(text, count) {
   return toDateString(new Date(parseDate(text).getTime() + count * DAY_MS));
 }

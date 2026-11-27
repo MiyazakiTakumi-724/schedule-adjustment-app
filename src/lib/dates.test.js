@@ -9,6 +9,7 @@ import {
   formatShortDate,
   holidaysOf,
   isValidDate,
+  todayInJapan,
 } from "./dates";
 
 describe("日付の計算", () => {
@@ -68,5 +69,12 @@ describe("日本の祝日", () => {
     expect(dayKind("2026-11-15")).toBe("holiday"); // 日曜
     expect(dayKind("2026-11-23")).toBe("holiday"); // 勤労感謝の日（月曜）
     expect(dayKind("2026-11-24")).toBe("weekday");
+  });
+});
+
+describe("todayInJapan", () => {
+  it("decides today in Japan time", () => {
+    expect(todayInJapan(new Date("2026-11-28T14:59:59Z"))).toBe("2026-11-28");
+    expect(todayInJapan(new Date("2026-11-28T15:00:00Z"))).toBe("2026-11-29");
   });
 });
