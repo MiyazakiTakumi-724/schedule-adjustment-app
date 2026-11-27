@@ -1,21 +1,141 @@
 "use client";
+import { useOptimistic, useState, useTransition } from "react";
+import { useConfirm } from "@/components/ConfirmDialog";
+import { CheckIcon } from "@/components/icons";
+import { primaryButtonClass, textButtonClass } from "@/components/ui";
+import { runServerAction } from "@/lib/runServerAction";
+import { useAutoRefresh } from "@/lib/useAutoRefresh";
+import {
+  castVote,
+  clearVote,
+  replaceAvailability,
+  setAvailability,
+  submitAvailability,
+  unsubmitAvailability,
+} from "./actions";
+import AvailabilityCalendar from "./AvailabilityCalendar";
 import CodeSheet from "./CodeSheet";
 import EventSummary from "./EventSummary";
+import EveryoneTable from "./EveryoneTable";
 import InviteLinkBox from "./InviteLinkBox";
 import JoinForm from "./JoinForm";
 import MemberSettings from "./MemberSettings";
+import VoteSection from "./VoteSection";
 
-// 日程ページの中身。上から「概要 → 招待リンク → 自分の欄 → みんなの表 → 投票 → 自分の設定」
+// 自分の行ける日への変更を、サーバーの応答を待たずに画面へ反映する
+function applyChange(list, change) {
+  if (change.replace) return change.replace;
+  const rest = list.filter((a) => a.date !== change.date);
+  return change.slot ? [...rest, { date: change.date, slot: change.slot }] : rest;
+}
+
+// 日程ページの中身。上から「概要 → 招待リンク → 自分の行ける日 → みんなの表 → 投票 → 自分の設定」
 export default function ScheduleClient({ event, members, meId, sheet }) {
-  const me = members.find((m) => m.id === meId) ?? null;
+  const [isPending, startTransition] = useTransition();
+  const [confirmDialog, confirm] = useConfirm();
+  const [error, setError] = useState("");
+  const meOnServer = members.find((m) => m.id === meId) ?? null;
+
+  // 自分の行ける日・提出・投票は、押した直後に画面へ反映する（失敗したら自然に元へ戻る）
+  const [myAvailability, changeAvailability] = useOptimistic(meOnServer?.availability ?? [], applyChange);
+  const [mySubmitted, setMySubmitted] = useOptimistic(meOnServer?.submitted ?? false);
+  const [myVote, setMyVote] = useOptimistic(
+    meOnServer?.voteDate ? { date: meOnServer.voteDate, part: meOnServer.voteSlot ?? null } : null
+  );
+
+  // ほかの人の変更も見えるよう、開いている間は読み直す（保存中は、押した直後の表示が戻らないよう止める）
+  useAutoRefresh({ paused: isPending });
+
+  // 表や投票には、自分の分を押した直後の値に置き換えたものを渡す
+  const view = members.map((m) =>
+    m.id === meId
+      ? { ...m, availability: myAvailability, submitted: mySubmitted, voteDate: myVote?.date ?? null, voteSlot: myVote?.part ?? null }
+      : m
+  );
+  const me = view.find((m) => m.id === meId) ?? null;
+
+  const run = (optimistic, action) => {
+    setError("");
+    startTransition(async () => {
+      optimistic?.();
+      const result = await runServerAction(action);
+      if (result.error) setError(result.error);
+    });
+  };
+
+  const submit = async () => {
+    if (
+      myAvailability.length === 0 &&
+      !(await confirm({ title: "行ける日が1日も付いていません", message: "このまま提出しますか？", confirmLabel: "提出する" }))
+    ) {
+      return;
+    }
+    run(() => setMySubmitted(true), () => submitAvailability(event.id));
+  };
 
   return (
-    <div className="flex flex-col gap-7">
-      <EventSummary event={event} members={members} />
+    <div className="flex flex-col gap-8">
+      <EventSummary event={event} members={view} />
       <InviteLinkBox event={event} />
+
       {!me && <JoinForm event={event} />}
+      {me && (
+        <section aria-labelledby="mine" className="flex flex-col gap-3">
+          <div className="flex flex-col gap-0.5">
+            <h2 id="mine" className="text-lg font-black">
+              自分の行ける日（{me.name}）
+            </h2>
+            {!mySubmitted && (
+              <p className="phrase text-sm leading-relaxed text-ink-sub">
+                {event.askTimeOfDay ? "「昼・夜・両方」を選んでから、行ける日を押してください。" : "行ける日を押してください。"}
+                付け終わったら「提出する」を押します。
+              </p>
+            )}
+          </div>
+          {error && (
+            <p role="alert" className="rounded-lg bg-[#FCECE8] px-4 py-3 text-sm font-bold text-danger">
+              {error}
+            </p>
+          )}
+          <AvailabilityCalendar
+            event={event}
+            availability={myAvailability}
+            locked={mySubmitted}
+            onSet={(date, slot) => run(() => changeAvailability({ date, slot }), () => setAvailability(event.id, date, slot))}
+            onReplace={(entries) => run(() => changeAvailability({ replace: entries }), () => replaceAvailability(event.id, entries))}
+          />
+          {mySubmitted ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-line-soft/60 px-4.5 py-3">
+              <span className="inline-flex items-center gap-1.5 font-bold text-primary">
+                <CheckIcon />
+                提出済み
+              </span>
+              <button
+                type="button"
+                onClick={() => run(() => setMySubmitted(false), () => unsubmitAvailability(event.id))}
+                className={`${textButtonClass} -mr-2.5 hover:text-primary`}>
+                修正する
+              </button>
+            </div>
+          ) : (
+            <button type="button" onClick={submit} className={`${primaryButtonClass} min-h-13 text-base`}>
+              行ける日を提出する
+            </button>
+          )}
+        </section>
+      )}
+
+      <EveryoneTable event={event} members={view} meId={meId} />
+      <VoteSection
+        event={event}
+        members={view}
+        me={me}
+        onVote={(date, part) => run(() => setMyVote({ date, part }), () => castVote(event.id, date, part))}
+        onClear={() => run(() => setMyVote(null), () => clearVote(event.id))}
+      />
       {me && <MemberSettings event={event} me={me} />}
       {sheet && me && <CodeSheet event={event} sheet={sheet} />}
+      {confirmDialog}
     </div>
   );
 }

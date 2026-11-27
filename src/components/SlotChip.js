@@ -4,7 +4,7 @@ import { SLOT_LABELS } from "@/lib/schedule";
 // 時間帯を聞かない日程では、緑の「○」
 const COLORS = { day: "bg-slot-day", night: "bg-slot-night", both: "bg-slot-both" };
 const NAMES = { day: "昼", night: "夜", both: "両方" };
-const SIZES = { sm: "size-5 text-[11px]", md: "size-7 text-[13px]" };
+const SIZES = { xs: "size-4 text-[10px]", sm: "size-5 text-[11px]", md: "size-7 text-[13px]" };
 
 export default function SlotChip({ slot, timeOfDay, size = "md" }) {
   const label = timeOfDay ? SLOT_LABELS[slot] : "○";
