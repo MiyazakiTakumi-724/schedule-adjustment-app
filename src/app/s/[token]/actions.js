@@ -1,13 +1,21 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { todayInJapan } from "@/lib/dates";
+import { daysBetween, isValidDate, todayInJapan } from "@/lib/dates";
 import { checkNickname } from "@/lib/eventInput";
-import { EVENT_NOT_FOUND, loadEventByToken } from "@/lib/events";
+import { EVENT_NOT_FOUND, loadEventById, loadEventByToken } from "@/lib/events";
 import { generateGuestCode, hashGuestCode, normalizeGuestCode } from "@/lib/guestCode";
-import { isRateLimited, recordRateLimit, setMemberCookie } from "@/lib/memberSession";
-import { MAX_MEMBERS } from "@/lib/schedule";
+import {
+  clearMemberCookie,
+  getMember,
+  isRateLimited,
+  issueCode,
+  recordRateLimit,
+  setMemberCookie,
+} from "@/lib/memberSession";
+import { isVoteValid, MAX_MEMBERS, schedulePhase, SLOTS } from "@/lib/schedule";
 
 // ニックネームを入れて日程に参加する。参加したら、復帰用コードを見せる（?joined=1）。
 // （Cookie を保存すると画面が描き直されるので、コードは戻り値ではなく、移動先で Cookie から読んで見せる）
@@ -34,4 +42,145 @@ export async function joinEvent(token, prevState, formData) {
   });
   await setMemberCookie(event.id, code);
   redirect(`/s/${event.token}?joined=1`);
+}
+
+// ---- ここから下は、参加している本人の操作。どれも Cookie のコードで「自分」を探し、自分の分だけを変える ----
+// （他人のメンバー ID を受け取る処理は作らない。これで「本人しか直せない」を守る）
+
+const NOT_MEMBER = { error: "この日程に参加していません。ページを読み込み直してください" };
+const INVALID_INPUT = { error: "入力内容を確認してください" };
+const SUBMITTED = { error: "提出済みです。変えるときは「修正する」を押してください" };
+
+// 日程（メンバーと行ける日つき）と、操作している本人を取り出す
+async function requireMe(eventId) {
+  const event = await loadEventById(eventId, todayInJapan());
+  if (!event) return { error: EVENT_NOT_FOUND.error };
+  const member = await getMember(eventId);
+  const me = member && event.members.find((m) => m.id === member.id);
+  if (!me) return { error: NOT_MEMBER.error };
+  return { me, event };
+}
+
+const refresh = (event) => revalidatePath(`/s/${event.token}`);
+
+const inRange = (event, date) =>
+  isValidDate(date) && daysBetween(event.rangeStart, date) >= 0 && daysBetween(date, event.rangeEnd) >= 0;
+
+// その日程で付けられるもの（時間帯を聞かない日程は "both"＝行ける だけ）
+const isAllowedSlot = (event, slot) => (event.askTimeOfDay ? SLOTS.includes(slot) : slot === "both");
+
+// 自分の行ける日を1日分付ける・付け替える（slot が null なら外す）。提出するまでは何度でも変えられる
+export async function setAvailability(eventId, date, slot) {
+  const { me, event, error } = await requireMe(eventId);
+  if (error) return { error };
+  if (me.submitted) return SUBMITTED;
+  if (!inRange(event, date) || (slot !== null && !isAllowedSlot(event, slot))) return INVALID_INPUT;
+
+  if (slot === null) {
+    await prisma.availability.deleteMany({ where: { memberId: me.id, date } });
+  } else {
+    await prisma.availability.upsert({
+      where: { memberId_date: { memberId: me.id, date } },
+      create: { memberId: me.id, date, slot },
+      update: { slot },
+    });
+  }
+  refresh(event);
+  return { ok: true };
+}
+
+// 自分の行ける日をまとめて置き換える（「全部」「土日祝だけ」「全部外す」）
+export async function replaceAvailability(eventId, entries) {
+  const { me, event, error } = await requireMe(eventId);
+  if (error) return { error };
+  if (me.submitted) return SUBMITTED;
+  if (!Array.isArray(entries) || entries.some((e) => !inRange(event, e?.date) || !isAllowedSlot(event, e?.slot))) {
+    return INVALID_INPUT;
+  }
+
+  // 同じ日が2回あれば、あとのものを使う
+  const byDate = new Map(entries.map((e) => [e.date, e.slot]));
+  await prisma.$transaction([
+    prisma.availability.deleteMany({ where: { memberId: me.id } }),
+    prisma.availability.createMany({ data: [...byDate].map(([date, slot]) => ({ memberId: me.id, date, slot })) }),
+  ]);
+  refresh(event);
+  return { ok: true };
+}
+
+// 行ける日を提出する。投票していた候補が、今の行ける日と合わなくなっていたら票を消す
+export async function submitAvailability(eventId) {
+  const { me, event, error } = await requireMe(eventId);
+  if (error) return { error };
+
+  const voteStillFits = me.voteDate && isVoteValid(event, { ...me, submitted: true }, me.voteDate, me.voteSlot ?? null);
+  await prisma.member.update({
+    where: { id: me.id },
+    data: voteStillFits ? { submitted: true } : { submitted: true, voteDate: null, voteSlot: null },
+  });
+  refresh(event);
+  return { ok: true };
+}
+
+// 提出を取り消して、行ける日を直せるようにする（修正する）
+export async function unsubmitAvailability(eventId) {
+  const { me, event, error } = await requireMe(eventId);
+  if (error) return { error };
+  await prisma.member.update({ where: { id: me.id }, data: { submitted: false } });
+  refresh(event);
+  return { ok: true };
+}
+
+// 投票する・票を変える（1人1票）。全員が提出している間だけ、自分が行ける日・時間帯の中から選べる
+export async function castVote(eventId, date, part) {
+  const { me, event, error } = await requireMe(eventId);
+  if (error) return { error };
+  if (schedulePhase(event.members) !== "voting") return { error: "全員が提出すると投票できます" };
+  const votePart = part ?? null;
+  if (!isVoteValid(event, me, date, votePart)) return { error: "自分が行ける日（時間帯）の中から選んでください" };
+
+  await prisma.member.update({ where: { id: me.id }, data: { voteDate: date, voteSlot: votePart } });
+  refresh(event);
+  return { ok: true };
+}
+
+// 投票を取り消す
+export async function clearVote(eventId) {
+  const { me, event, error } = await requireMe(eventId);
+  if (error) return { error };
+  await prisma.member.update({ where: { id: me.id }, data: { voteDate: null, voteSlot: null } });
+  refresh(event);
+  return { ok: true };
+}
+
+// 自分のニックネームを変える
+export async function renameMember(eventId, prevState, formData) {
+  const { me, event, error } = await requireMe(eventId);
+  if (error) return { error };
+  const nickname = formData.get("nickname")?.toString().trim() ?? "";
+  const nicknameError = checkNickname(nickname);
+  if (nicknameError) return nicknameError;
+
+  await prisma.member.update({ where: { id: me.id }, data: { name: nickname } });
+  refresh(event);
+  return { ok: true };
+}
+
+// 自分の復帰用コードを発行し直す（前のコードと専用リンクは使えなくなる）。新しいコードは移動先で見せる
+export async function reissueCode(eventId) {
+  const { me, event, error } = await requireMe(eventId);
+  if (error) return { error };
+  const code = await issueCode(me.id);
+  await setMemberCookie(event.id, code);
+  redirect(`/s/${event.token}?reissued=1`);
+}
+
+// この日程から抜ける。自分の行ける日と票も消える
+export async function leaveEvent(eventId) {
+  const { me, event, error } = await requireMe(eventId);
+  if (error) return { error };
+  await prisma.member.delete({ where: { id: me.id } });
+  await clearMemberCookie(event.id);
+  refresh(event);
+  redirect(`/s/${event.token}`);
 }
