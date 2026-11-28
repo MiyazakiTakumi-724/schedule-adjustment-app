@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactCompiler: true,
+  // 開発中の画面の左下に出る Next.js のマークを出さない（README のスクリーンショットに写らないように）
+  devIndicators: false,
   // 「Next.js で作られている」ことを応答に書かない
   poweredByHeader: false,
   // すべてのページに付ける、セキュリティのためのヘッダー

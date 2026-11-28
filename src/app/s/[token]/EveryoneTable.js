@@ -44,12 +44,12 @@ export default function EveryoneTable({ event, members, meId }) {
               <tr>
                 <th className="sticky left-0 z-10 bg-paper px-3 py-2 text-left text-xs font-bold text-ink-muted">日付</th>
                 {submitted.map((m) => (
-                  <th key={m.id} className="max-w-20 min-w-12 px-1.5 py-2 text-center text-xs leading-tight font-bold wrap-anywhere">
+                  <th key={m.id} className="max-w-20 min-w-11 px-1 py-2 text-center text-xs leading-tight font-bold wrap-anywhere">
                     {m.name}
                     {m.id === meId && <span className="block text-[10px] font-medium text-primary">あなた</span>}
                   </th>
                 ))}
-                <th className="sticky right-0 z-10 bg-paper px-3 py-2 text-right text-xs font-bold text-ink-muted">行ける</th>
+                <th className="sticky right-0 z-10 bg-paper px-2.5 py-2 text-right text-xs font-bold text-ink-muted">行ける</th>
               </tr>
             </thead>
             <tbody>
@@ -83,13 +83,15 @@ export default function EveryoneTable({ event, members, meId }) {
                         </td>
                       );
                     })}
-                    <td className={`sticky right-0 z-10 border-t border-ground px-3 py-1.5 text-right whitespace-nowrap ${rowBg}`}>
-                      {parts.map((part, index) => {
+                    {/* 昼・夜の人数は縦に並べて、スマホでもメンバーの列が入る幅にする */}
+                    <td className={`sticky right-0 z-10 border-t border-ground px-2.5 py-1 text-right leading-tight whitespace-nowrap ${rowBg}`}>
+                      {parts.map((part) => {
                         const count = countAvailable(members, date, part);
                         const all = best.includes(part);
                         return (
-                          <span key={part ?? "all"} className={all ? "font-black text-primary" : count > 0 ? "font-bold text-ink" : "text-ink-faint"}>
-                            {index > 0 && <span className="text-ink-faint">・</span>}
+                          <span
+                            key={part ?? "all"}
+                            className={`block ${part ? "text-xs" : ""} ${all ? "font-black text-primary" : count > 0 ? "font-bold text-ink" : "text-ink-faint"}`}>
                             {part && PART_LABELS[part]}
                             {count}
                           </span>
