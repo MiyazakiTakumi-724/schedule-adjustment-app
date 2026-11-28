@@ -12,7 +12,9 @@ vi.mock("next/navigation", () => ({
 
 const {
   castVote,
+  clearDecision,
   clearVote,
+  decideSchedule,
   leaveEvent,
   reissueCode,
   renameMember,
@@ -237,5 +239,39 @@ describe("my settings", () => {
     const newCode = fakeCookies.get("m_ev")?.value;
     expect(newCode).not.toBe(CODE_A);
     expect((await findMemberByCode(normalizeGuestCode(newCode)))?.id).toBe("a");
+  });
+});
+
+describe("deciding the date", () => {
+  const event = () => fakeDb.tables.events.find((e) => e.id === "ev");
+  const ONLY_CREATOR = { error: "日程を確定できるのは作成者だけです" };
+
+  it("lets only the creator decide and clear", async () => {
+    expect(await decideSchedule("ev", "2026-12-06", "night")).toEqual(ONLY_CREATOR);
+    expect(event().decidedDate ?? null).toBe(null);
+
+    me().isCreator = true;
+    expect(await decideSchedule("ev", "2026-12-06", "night")).toEqual({ ok: true });
+    expect(event()).toMatchObject({ decidedDate: "2026-12-06", decidedSlot: "night" });
+
+    expect(await decideSchedule("ev", "2026-12-12", "day")).toEqual({ ok: true });
+    expect(event()).toMatchObject({ decidedDate: "2026-12-12", decidedSlot: "day" });
+
+    expect(await clearDecision("ev")).toEqual({ ok: true });
+    expect(event()).toMatchObject({ decidedDate: null, decidedSlot: null });
+  });
+
+  it("does not let others clear the decision", async () => {
+    event().decidedDate = "2026-12-06";
+    event().decidedSlot = "night";
+    expect(await clearDecision("ev")).toEqual(ONLY_CREATOR);
+    expect(event().decidedDate).toBe("2026-12-06");
+  });
+
+  it("refuses a date outside the event or a wrong time of day", async () => {
+    me().isCreator = true;
+    expect(await decideSchedule("ev", "2027-01-05", "night")).toEqual(INVALID_INPUT);
+    expect(await decideSchedule("ev", "2026-12-06", null)).toEqual(INVALID_INPUT);
+    expect(await decideSchedule("ev", "2026-12-06", "both")).toEqual(INVALID_INPUT);
   });
 });

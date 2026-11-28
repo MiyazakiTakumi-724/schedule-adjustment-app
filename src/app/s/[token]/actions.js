@@ -10,12 +10,13 @@ import { generateGuestCode, hashGuestCode, normalizeGuestCode } from "@/lib/gues
 import {
   clearMemberCookie,
   getMember,
+  isCreatorBrowser,
   isRateLimited,
   issueCode,
   recordRateLimit,
   setMemberCookie,
 } from "@/lib/memberSession";
-import { isVoteValid, MAX_MEMBERS, schedulePhase, SLOTS } from "@/lib/schedule";
+import { isSlotInEvent, isVoteValid, MAX_MEMBERS, schedulePhase, SLOTS } from "@/lib/schedule";
 
 // ニックネームを入れて日程に参加する。参加したら、復帰用コードを見せる（?joined=1）。
 // （Cookie を保存すると画面が描き直されるので、コードは戻り値ではなく、移動先で Cookie から読んで見せる）
@@ -40,8 +41,10 @@ export async function joinEvent(token, prevState, formData) {
 
   // コードは約50ビットなので重なることはまずない（重なったら DB の一意制約でエラーになり、もう一度参加してもらう）
   const code = generateGuestCode();
+  // 日程を作ったブラウザから参加した人が作成者（作成者は1人だけ）
+  const isCreator = !event.members.some((m) => m.isCreator) && (await isCreatorBrowser(event));
   await prisma.member.create({
-    data: { eventId: event.id, name: nickname, guestCodeHash: hashGuestCode(normalizeGuestCode(code)) },
+    data: { eventId: event.id, name: nickname, guestCodeHash: hashGuestCode(normalizeGuestCode(code)), isCreator },
   });
   await setMemberCookie(event.id, code);
   redirect(`/s/${event.token}?joined=1`);
@@ -152,6 +155,32 @@ export async function clearVote(eventId) {
   const { me, event, error } = await requireMe(eventId);
   if (error) return { error };
   await prisma.member.update({ where: { id: me.id }, data: { voteDate: null, voteSlot: null } });
+  refresh(event);
+  return { ok: true };
+}
+
+const ONLY_CREATOR = { error: "日程を確定できるのは作成者だけです" };
+
+// 日程を確定する・確定した日程を変える（作成者だけ）
+export async function decideSchedule(eventId, date, part) {
+  const { me, event, error } = await requireMe(eventId);
+  if (error) return { error };
+  if (!me.isCreator) return ONLY_CREATOR;
+  const decidedSlot = part ?? null;
+  if (!isSlotInEvent(event, date, decidedSlot)) return INVALID_INPUT;
+
+  await prisma.event.update({ where: { id: event.id }, data: { decidedDate: date, decidedSlot } });
+  refresh(event);
+  return { ok: true };
+}
+
+// 確定を取り消す（作成者だけ）
+export async function clearDecision(eventId) {
+  const { me, event, error } = await requireMe(eventId);
+  if (error) return { error };
+  if (!me.isCreator) return ONLY_CREATOR;
+
+  await prisma.event.update({ where: { id: event.id }, data: { decidedDate: null, decidedSlot: null } });
   refresh(event);
   return { ok: true };
 }

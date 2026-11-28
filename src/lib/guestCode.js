@@ -36,6 +36,11 @@ export function memberCookieName(eventId) {
   return `m_${eventId}`;
 }
 
+// 日程を作ったブラウザの印を入れる Cookie の名前（日程ごと）。このブラウザで参加した人が作成者になる
+export function creatorCookieName(eventId) {
+  return `c_${eventId}`;
+}
+
 export const MEMBER_COOKIE_OPTIONS = {
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",

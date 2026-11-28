@@ -2,6 +2,7 @@ import { cookies, headers } from "next/headers";
 import { prisma } from "./prisma";
 import { keyedHash } from "./secretHash";
 import {
+  creatorCookieName,
   formatGuestCode,
   generateGuestCode,
   hashGuestCode,
@@ -72,6 +73,17 @@ export async function setMemberCookie(eventId, code) {
 
 export async function clearMemberCookie(eventId) {
   (await cookies()).delete(memberCookieName(eventId));
+}
+
+// 日程を作ったブラウザに、作成者の印を保存する（DB には鍵付きハッシュだけを入れる）
+export async function setCreatorCookie(eventId, key) {
+  (await cookies()).set(creatorCookieName(eventId), key, MEMBER_COOKIE_OPTIONS);
+}
+
+// このブラウザが、その日程を作ったブラウザか
+export async function isCreatorBrowser(event) {
+  const key = (await cookies()).get(creatorCookieName(event.id))?.value;
+  return Boolean(key && event.creatorKeyHash && keyedHash("creator", key) === event.creatorKeyHash);
 }
 
 // このブラウザに保存してある、その日程の復帰用コード（見せる形）。なければ null

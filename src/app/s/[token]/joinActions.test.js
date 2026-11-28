@@ -13,6 +13,7 @@ vi.mock("next/navigation", () => ({
 const { joinEvent } = await import("./actions");
 const { EVENT_NOT_FOUND } = await import("@/lib/events");
 const { findMemberByCode } = await import("@/lib/memberSession");
+const { keyedHash } = await import("@/lib/secretHash");
 
 const form = (nickname) => {
   const f = new FormData();
@@ -66,6 +67,28 @@ describe("joinEvent", () => {
     expect(fakeDb.tables.members).toHaveLength(1);
     expect(fakeCookies.get("m_ev1")?.value).toBe(cookie);
     expect(redirectedTo).toBe("/s/token-ev1");
+  });
+
+  it("makes the person joining from the creating browser the creator", async () => {
+    fakeDb.tables.events[0].creatorKeyHash = keyedHash("creator", "CREATOR-KEY");
+    fakeCookies.set("c_ev1", "CREATOR-KEY");
+    await run(() => joinEvent("token-ev1", null, form("たくみ")));
+    expect(fakeDb.tables.members[0].isCreator).toBe(true);
+  });
+
+  it("makes everyone else a normal member", async () => {
+    fakeDb.tables.events[0].creatorKeyHash = keyedHash("creator", "CREATOR-KEY");
+    fakeCookies.set("c_ev1", "SOMETHING-ELSE");
+    await run(() => joinEvent("token-ev1", null, form("はなこ")));
+    expect(fakeDb.tables.members[0].isCreator).toBe(false);
+  });
+
+  it("keeps a single creator", async () => {
+    fakeDb.tables.events[0].creatorKeyHash = keyedHash("creator", "CREATOR-KEY");
+    fakeDb.tables.members.push({ id: "m-old", eventId: "ev1", name: "たくみ", guestCodeHash: "h", isCreator: true, createdAt: new Date() });
+    fakeCookies.set("c_ev1", "CREATOR-KEY");
+    await run(() => joinEvent("token-ev1", null, form("たくみ2")));
+    expect(fakeDb.tables.members.filter((m) => m.isCreator)).toHaveLength(1);
   });
 
   it("checks the nickname", async () => {

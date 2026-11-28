@@ -1,11 +1,13 @@
 "use server";
 
+import { randomBytes } from "node:crypto";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { todayInJapan } from "@/lib/dates";
 import { parseEventForm } from "@/lib/eventInput";
 import { newEventToken } from "@/lib/events";
-import { isRateLimited, recordRateLimit, setMemberCookie, verifyCode } from "@/lib/memberSession";
+import { isRateLimited, recordRateLimit, setCreatorCookie, setMemberCookie, verifyCode } from "@/lib/memberSession";
+import { keyedHash } from "@/lib/secretHash";
 import { expiryCutoff } from "@/lib/schedule";
 
 // 日程を作る（トップページのフォームから）。作ったら日程ページへ移る
@@ -23,7 +25,12 @@ export async function createEvent(prevState, formData) {
   // 期間が終わって30日たった日程は、ついでに消す（メンバーと行ける日もいっしょに消える）
   await prisma.event.deleteMany({ where: { rangeEnd: { lt: expiryCutoff(today) } } });
 
-  const event = await prisma.event.create({ data: { ...data, token: newEventToken() } });
+  // このブラウザで参加した人を作成者にするため、ブラウザに印を残す（DB には鍵付きハッシュだけ）
+  const creatorKey = randomBytes(18).toString("base64url");
+  const event = await prisma.event.create({
+    data: { ...data, token: newEventToken(), creatorKeyHash: keyedHash("creator", creatorKey) },
+  });
+  await setCreatorCookie(event.id, creatorKey);
   redirect(`/s/${event.token}`);
 }
 

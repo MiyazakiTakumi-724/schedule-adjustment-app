@@ -66,10 +66,14 @@ export function voteCandidates(event, member) {
     .sort(byDateThenPart);
 }
 
+// その日程の候補として正しい日・時間帯か（期間の中で、時間帯を聞く日程なら昼か夜、聞かない日程なら null）
+export function isSlotInEvent(event, date, part) {
+  return inRange(event, date) && partsOf(event).includes(part);
+}
+
 // その票を受け付けてよいか（提出していて、期間の中の、自分が行ける日・時間帯）
 export function isVoteValid(event, member, date, part) {
-  if (!member.submitted || !inRange(event, date)) return false;
-  if (!partsOf(event).includes(part)) return false;
+  if (!member.submitted || !isSlotInEvent(event, date, part)) return false;
   return covers(slotOn(member, date), part);
 }
 
@@ -90,6 +94,21 @@ export function tallyVotes(event, members) {
     tally.get(key).voterIds.push(member.id);
   }
   return [...tally.values()].sort(byDateThenPart);
+}
+
+// 日程希望の一覧：提出した人のだれかが行ける日・時間帯をすべて並べる。
+// 長くなるので、票の多い順 → 行ける人の多い順 → 日付順にして、上のほうだけ見ても候補が分かるようにする
+export function slotOptions(event, members) {
+  const votes = new Map(tallyVotes(event, members).map((t) => [voteKey(t.date, t.part), t.voterIds]));
+  const options = [];
+  for (const date of [...new Set(submittedOf(members).flatMap((m) => m.availability.map((a) => a.date)))]) {
+    if (!inRange(event, date)) continue;
+    for (const part of partsOf(event)) {
+      const count = countAvailable(members, date, part);
+      if (count > 0) options.push({ date, part, count, voterIds: votes.get(voteKey(date, part)) ?? [] });
+    }
+  }
+  return options.sort((x, y) => y.voterIds.length - x.voterIds.length || y.count - x.count || byDateThenPart(x, y));
 }
 
 // これより前に終わった日程は期限切れ（rangeEnd < expiryCutoff(today)）

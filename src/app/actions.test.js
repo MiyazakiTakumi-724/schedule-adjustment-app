@@ -13,6 +13,7 @@ vi.mock("next/navigation", () => ({
 
 const { createEvent, signInWithCode } = await import("./actions");
 const { hashGuestCode, normalizeGuestCode } = await import("@/lib/guestCode");
+const { keyedHash } = await import("@/lib/secretHash");
 
 const form = (fields) => {
   const f = new FormData();
@@ -56,6 +57,14 @@ describe("createEvent", () => {
     expect(saved).toMatchObject({ title: "忘年会", rangeStart: "2026-12-01", rangeEnd: "2026-12-31", askTimeOfDay: false });
     expect(saved.token).toHaveLength(24);
     expect(redirectedTo).toBe(`/s/${saved.token}`);
+  });
+
+  it("marks this browser as the creator of the new event", async () => {
+    await run(() => createEvent(null, okForm()));
+    const [saved] = fakeDb.tables.events;
+    const key = fakeCookies.get(`c_${saved.id}`)?.value;
+    expect(key).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    expect(saved.creatorKeyHash).toBe(keyedHash("creator", key));
   });
 
   it("returns the input error", async () => {

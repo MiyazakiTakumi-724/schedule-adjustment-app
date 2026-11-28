@@ -9,17 +9,22 @@ datasource db {
 }
 
 model Event {
-  id           String   @id @default(cuid())
+  id             String   @id @default(cuid())
   // 日程ページの URL（/s/〇〇）の鍵。招待リンクでもある
-  token        String   @unique
-  title        String
+  token          String   @unique
+  title          String
   // 行ける日を聞く期間（"YYYY-MM-DD"）
-  rangeStart   String
-  rangeEnd     String
+  rangeStart     String
+  rangeEnd       String
   // 昼・夜も聞くか
-  askTimeOfDay Boolean  @default(false)
-  createdAt    DateTime @default(now())
-  members      Member[]
+  askTimeOfDay   Boolean  @default(false)
+  // 日程を作ったブラウザの印（鍵付きハッシュ）。このブラウザで参加した人が作成者になる
+  creatorKeyHash String?
+  // 作成者が確定した日程。decidedSlot は "day" | "night"（時間帯を聞かない日程では null）
+  decidedDate    String?
+  decidedSlot    String?
+  createdAt      DateTime @default(now())
+  members        Member[]
 
   @@index([rangeEnd])
 }
@@ -32,6 +37,8 @@ model Member {
   // 復帰用コードのハッシュ（HMAC-SHA256）
   guestCodeHash String         @unique
   submitted     Boolean        @default(false)
+  // 日程を作った人（日程を確定・修正できる）
+  isCreator     Boolean        @default(false)
   // 投票（1人1票）。voteSlot は "day" | "night"。時間帯を聞かない日程では null
   voteDate      String?
   voteSlot      String?

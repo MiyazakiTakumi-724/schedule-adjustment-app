@@ -5,9 +5,11 @@ import {
   expiryCutoff,
   isAllAvailable,
   isExpired,
+  isSlotInEvent,
   isVoteValid,
   partsOf,
   schedulePhase,
+  slotOptions,
   slotOn,
   tallyVotes,
   voteCandidates,
@@ -117,5 +119,34 @@ describe("expiry", () => {
     expect(isExpired(ev({ rangeEnd: "2026-11-01" }), "2026-12-01")).toBe(false);
     expect(isExpired(ev({ rangeEnd: "2026-11-01" }), "2026-12-02")).toBe(true);
     expect(expiryCutoff("2026-12-02")).toBe("2026-11-02");
+  });
+});
+
+describe("slots", () => {
+  it("accepts only a date in the range with a part the event asks for", () => {
+    expect(isSlotInEvent(ev(), "2026-12-05", "night")).toBe(true);
+    expect(isSlotInEvent(ev(), "2026-12-05", null)).toBe(false);
+    expect(isSlotInEvent(ev(), "2027-01-05", "night")).toBe(false);
+    expect(isSlotInEvent(ev(), "12/5", "night")).toBe(false);
+    expect(isSlotInEvent(ev({ askTimeOfDay: false }), "2026-12-05", null)).toBe(true);
+    expect(isSlotInEvent(ev({ askTimeOfDay: false }), "2026-12-05", "day")).toBe(false);
+  });
+
+  it("lists every slot someone can make, most votes and most people first", () => {
+    // a・b の票は 12/6 夜（d の票は行ける日と合わないので数えない）。12/5 夜は3人、12/5 昼は1人
+    expect(slotOptions(ev(), [a, b, c, d])).toEqual([
+      { date: "2026-12-06", part: "night", count: 2, voterIds: ["a", "b"] },
+      { date: "2026-12-05", part: "night", count: 3, voterIds: [] },
+      { date: "2026-12-05", part: "day", count: 1, voterIds: [] },
+    ]);
+  });
+
+  it("lists whole days when the event does not ask for the time of day", () => {
+    const x = m("x", true, [["2026-12-06", "both"]], ["2026-12-06", null]);
+    const y = m("y", true, [["2026-12-06", "both"], ["2026-12-07", "both"]]);
+    expect(slotOptions(ev({ askTimeOfDay: false }), [x, y])).toEqual([
+      { date: "2026-12-06", part: null, count: 2, voterIds: ["x"] },
+      { date: "2026-12-07", part: null, count: 1, voterIds: [] },
+    ]);
   });
 });

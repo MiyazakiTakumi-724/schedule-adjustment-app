@@ -7,8 +7,8 @@ const tables = { events: [], members: [], availability: [], rateLimitHits: [] };
 let seq = 0;
 
 const DEFAULTS = {
-  events: () => ({ askTimeOfDay: false, createdAt: new Date() }),
-  members: () => ({ submitted: false, voteDate: null, voteSlot: null, createdAt: new Date() }),
+  events: () => ({ askTimeOfDay: false, creatorKeyHash: null, decidedDate: null, decidedSlot: null, createdAt: new Date() }),
+  members: () => ({ submitted: false, isCreator: false, voteDate: null, voteSlot: null, createdAt: new Date() }),
   availability: () => ({}),
   rateLimitHits: () => ({ createdAt: new Date() }),
 };
