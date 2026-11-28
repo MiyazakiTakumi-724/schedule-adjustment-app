@@ -31,7 +31,7 @@ export default function InviteLinkBox({ event }) {
   return (
     <section aria-labelledby="invite" className="flex flex-col gap-2">
       <h2 id="invite" className="text-sm font-bold text-ink-sub">
-        招待リンク（このリンクを送ると、みんなが参加できます）
+        招待リンク
       </h2>
       <div className="flex items-center gap-2 rounded-lg border-[1.5px] border-line-dashed bg-paper py-1.5 pr-1.5 pl-3">
         <a href={url || undefined} className="min-w-0 flex-1 truncate text-sm text-primary underline select-all">

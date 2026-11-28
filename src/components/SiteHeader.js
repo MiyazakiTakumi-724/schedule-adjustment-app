@@ -16,6 +16,17 @@ function LogoMark() {
   );
 }
 
+// ヘッダーの右に置く「トップへ」のリンク
+export function BackToTopLink() {
+  return (
+    <Link
+      href="/"
+      className="inline-flex min-h-11 items-center text-sm font-bold text-primary transition-colors hover:text-primary-hover">
+      ← トップへ
+    </Link>
+  );
+}
+
 export default function SiteHeader({ logoHref, children }) {
   const logo = (
     <>

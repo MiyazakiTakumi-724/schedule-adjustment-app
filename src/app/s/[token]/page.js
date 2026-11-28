@@ -1,8 +1,10 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
-import SiteHeader from "@/components/SiteHeader";
+import Link from "next/link";
+import SiteHeader, { BackToTopLink } from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import TravelAppPromo from "@/components/TravelAppPromo";
+import { secondaryButtonClass } from "@/components/ui";
 import { formatDateRange, todayInJapan } from "@/lib/dates";
 import { loadEventByToken } from "@/lib/events";
 import { getMember, readMemberCode } from "@/lib/memberSession";
@@ -55,7 +57,9 @@ export default async function SchedulePage({ params, searchParams }) {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <SiteHeader logoHref="/" />
+      <SiteHeader logoHref="/">
+        <BackToTopLink />
+      </SiteHeader>
       <main className="mx-auto flex w-full max-w-200 flex-1 flex-col px-5 pt-2 pb-12 sm:px-6 md:pt-6">
         <ScheduleClient
           event={{
@@ -70,6 +74,10 @@ export default async function SchedulePage({ params, searchParams }) {
           meId={me?.id ?? null}
           sheet={sheet}
         />
+        {/* 下までスクロールしたあとでも、トップ（ほかの日程・日程を作る）へ戻れるように */}
+        <Link href="/" className={`${secondaryButtonClass} mt-10 min-h-12 self-center px-8`}>
+          トップへ戻る
+        </Link>
       </main>
       <TravelAppPromo />
       <SiteFooter />

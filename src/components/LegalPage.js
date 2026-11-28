@@ -1,5 +1,4 @@
-import Link from "next/link";
-import SiteHeader from "./SiteHeader";
+import SiteHeader, { BackToTopLink } from "./SiteHeader";
 import SiteFooter from "./SiteFooter";
 
 // 利用規約・プライバシーポリシーの共通の枠。sections は [{ title, body }]
@@ -7,11 +6,7 @@ export default function LegalPage({ title, intro, sections, updatedAt }) {
   return (
     <div className="flex min-h-screen flex-col">
       <SiteHeader logoHref="/">
-        <Link
-          href="/"
-          className="inline-flex min-h-11 items-center text-sm font-medium text-ink-muted transition-colors hover:text-primary">
-          ← トップへ
-        </Link>
+        <BackToTopLink />
       </SiteHeader>
 
       <main className="mx-auto w-full max-w-170 flex-1 px-5 pt-6 pb-16 sm:px-6 sm:pt-10">

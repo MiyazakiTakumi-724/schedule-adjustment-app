@@ -98,7 +98,7 @@ export default function ScheduleClient({ event, members, meId, sheet }) {
         <section aria-labelledby="mine" className="flex flex-col gap-3">
           <div className="flex flex-col gap-0.5">
             <h2 id="mine" className="text-lg font-black">
-              自分の行ける日（{me.name}）
+              {me.name}の行ける日
             </h2>
             {!mySubmitted && (
               <p className="phrase text-sm leading-relaxed text-ink-sub">
