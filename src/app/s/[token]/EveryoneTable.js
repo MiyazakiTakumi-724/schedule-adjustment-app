@@ -1,20 +1,23 @@
 "use client";
 import { useState } from "react";
 import SlotChip from "@/components/SlotChip";
-import { dayKind, eachDay, formatShortDate, holidayName } from "@/lib/dates";
+import { dayKind, eachDay, holidayName, parseDate } from "@/lib/dates";
 import { countAvailable, isAllAvailable, partsOf, slotOn } from "@/lib/schedule";
 
+const WEEKDAY_LABELS = ["日", "月", "火", "水", "木", "金", "土"];
 const KIND_TEXT = { holiday: "text-slot-day", saturday: "text-slot-night", weekday: "text-ink" };
 const PART_LABELS = { day: "昼", night: "夜" };
 
-// みんなの行ける日の表。行が日付、列が提出したメンバー（期間が長くても、スマホで縦に流して読めるように）。
-// 日付の列と、いちばん右の人数の列は、横に流しても動かない
-export default function EveryoneTable({ event, members, meId }) {
+// みんなの行ける日の表。日付を横に並べ、行は提出したメンバー、いちばん下は行ける人数。
+// 期間が長いときは横に流して見る。名前の列は横に流しても動かない
+export default function EveryoneTable({ event, members, meId, decided }) {
   const [hideEmpty, setHideEmpty] = useState(false);
   const submitted = members.filter((m) => m.submitted);
   const waiting = members.filter((m) => !m.submitted);
   const parts = partsOf(event);
   const dates = eachDay(event.rangeStart, event.rangeEnd).filter((date) => !hideEmpty || countAvailable(members, date, null) > 0);
+  const best = new Map(dates.map((date) => [date, parts.filter((part) => isAllAvailable(members, date, part))]));
+  const colBg = (date) => (best.get(date).length > 0 ? "bg-line-soft/70" : "");
 
   return (
     <section aria-labelledby="everyone" className="flex flex-col gap-3">
@@ -38,76 +41,85 @@ export default function EveryoneTable({ event, members, meId }) {
       {submitted.length === 0 ? (
         <p className="rounded-xl bg-paper px-4.5 py-6 text-center text-sm text-ink-muted">提出した人の行ける日が、ここに並びます。</p>
       ) : (
-        <div className="max-h-[70dvh] overflow-auto rounded-xl bg-paper">
-          <table className="w-full border-separate border-spacing-0 text-sm">
-            <thead className="sticky top-0 z-20 bg-paper">
+        <div className="overflow-x-auto rounded-xl bg-paper">
+          <table className="border-separate border-spacing-0 text-sm">
+            <thead>
               <tr>
-                <th className="sticky left-0 z-10 bg-paper px-3 py-2 text-left text-xs font-bold text-ink-muted">日付</th>
-                {submitted.map((m) => (
-                  <th key={m.id} className="max-w-20 min-w-11 px-1 py-2 text-center text-xs leading-tight font-bold wrap-anywhere">
-                    {m.name}
-                    {m.id === meId && <span className="block text-[10px] font-medium text-primary">あなた</span>}
-                  </th>
-                ))}
-                <th className="sticky right-0 z-10 bg-paper px-2.5 py-2 text-right text-xs font-bold text-ink-muted">行ける</th>
-              </tr>
-            </thead>
-            <tbody>
-              {dates.map((date) => {
-                const best = parts.filter((part) => isAllAvailable(members, date, part));
-                const rowBg = best.length > 0 ? "bg-line-soft" : "bg-paper";
-                return (
-                  <tr key={date}>
+                <th className="sticky left-0 z-10 min-w-24 bg-paper px-3 py-2 text-left text-xs font-bold text-ink-muted">メンバー</th>
+                {dates.map((date) => {
+                  const isDecided = decided?.date === date;
+                  return (
                     <th
-                      scope="row"
+                      key={date}
                       title={holidayName(date) ?? undefined}
-                      className={`sticky left-0 z-10 border-t border-ground px-3 py-1.5 text-left font-bold whitespace-nowrap ${rowBg} ${KIND_TEXT[dayKind(date)]}`}>
-                      {best.length > 0 && (
-                        <span aria-label="全員行ける" className="mr-0.5 text-primary">
+                      className={`min-w-11 px-1 py-2 text-center text-xs leading-tight font-bold ${KIND_TEXT[dayKind(date)]} ${colBg(date)}`}>
+                      {best.get(date).length > 0 && (
+                        <span aria-label="全員行ける" className="block text-primary">
                           ★
                         </span>
                       )}
-                      {formatShortDate(date)}
+                      <span className="block text-sm">
+                        {Number(date.slice(5, 7))}/{Number(date.slice(8))}
+                      </span>
+                      {WEEKDAY_LABELS[parseDate(date).getUTCDay()]}
+                      {isDecided && <span className="mt-0.5 block rounded-full bg-primary px-1 text-[10px] text-white">決定</span>}
                     </th>
-                    {submitted.map((m) => {
-                      const slot = slotOn(m, date);
-                      return (
-                        <td key={m.id} className={`border-t border-ground py-1.5 text-center ${best.length > 0 ? "bg-line-soft/60" : ""}`}>
-                          {slot ? (
-                            <SlotChip slot={slot} timeOfDay={event.askTimeOfDay} size="sm" />
-                          ) : (
-                            <span aria-label="行けない" className="text-line-dashed">
-                              ・
-                            </span>
-                          )}
-                        </td>
-                      );
-                    })}
-                    {/* 昼・夜の人数は縦に並べて、スマホでもメンバーの列が入る幅にする */}
-                    <td className={`sticky right-0 z-10 border-t border-ground px-2.5 py-1 text-right leading-tight whitespace-nowrap ${rowBg}`}>
-                      {parts.map((part) => {
-                        const count = countAvailable(members, date, part);
-                        const all = best.includes(part);
-                        return (
-                          <span
-                            key={part ?? "all"}
-                            className={`block ${part ? "text-xs" : ""} ${all ? "font-black text-primary" : count > 0 ? "font-bold text-ink" : "text-ink-faint"}`}>
-                            {part && PART_LABELS[part]}
-                            {count}
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {submitted.map((m) => (
+                <tr key={m.id}>
+                  <th
+                    scope="row"
+                    className="sticky left-0 z-10 max-w-32 border-t border-ground bg-paper px-3 py-1.5 text-left text-sm leading-tight font-bold wrap-anywhere">
+                    {m.name}
+                    {m.id === meId && <span className="block text-[11px] font-medium text-primary">あなた</span>}
+                  </th>
+                  {dates.map((date) => {
+                    const slot = slotOn(m, date);
+                    return (
+                      <td key={date} className={`border-t border-ground py-1.5 text-center ${colBg(date)}`}>
+                        {slot ? (
+                          <SlotChip slot={slot} timeOfDay={event.askTimeOfDay} size="sm" />
+                        ) : (
+                          <span role="img" aria-label="行けない" className="text-line-dashed">
+                            ・
                           </span>
-                        );
-                      })}
-                    </td>
-                  </tr>
-                );
-              })}
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+              {parts.map((part, index) => (
+                <tr key={part ?? "all"}>
+                  <th
+                    scope="row"
+                    className={`sticky left-0 z-10 bg-paper px-3 py-1.5 text-left text-xs font-bold text-ink-sub ${index === 0 ? "border-t-2 border-line-soft" : ""}`}>
+                    {part ? `${PART_LABELS[part]}に行ける` : "行ける人数"}
+                  </th>
+                  {dates.map((date) => {
+                    const count = countAvailable(members, date, part);
+                    const all = best.get(date).includes(part);
+                    return (
+                      <td
+                        key={date}
+                        className={`py-1.5 text-center ${index === 0 ? "border-t-2 border-line-soft" : ""} ${colBg(date)} ${
+                          all ? "font-black text-primary" : count > 0 ? "font-bold text-ink" : "text-ink-faint"
+                        }`}>
+                        {count}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
       )}
-      {submitted.length >= 2 && (
-        <p className="text-xs text-ink-muted">★ は、提出した人が全員行ける日です。</p>
-      )}
+      {submitted.length >= 2 && <p className="text-xs text-ink-muted">★ は、提出した人が全員行ける日です。</p>}
     </section>
   );
 }

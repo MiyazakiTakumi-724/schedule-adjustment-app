@@ -1,10 +1,8 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
-import Link from "next/link";
 import SiteHeader, { BackToTopLink } from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import TravelAppPromo from "@/components/TravelAppPromo";
-import { secondaryButtonClass } from "@/components/ui";
 import { formatDateRange, todayInJapan } from "@/lib/dates";
 import { loadEventByToken } from "@/lib/events";
 import { getMember, readMemberCode } from "@/lib/memberSession";
@@ -50,6 +48,7 @@ export default async function SchedulePage({ params, searchParams }) {
     id: m.id,
     name: m.name,
     submitted: m.submitted,
+    isCreator: m.isCreator,
     voteDate: m.voteDate,
     voteSlot: m.voteSlot,
     availability: m.availability.map((a) => ({ date: a.date, slot: a.slot })),
@@ -69,15 +68,13 @@ export default async function SchedulePage({ params, searchParams }) {
             rangeStart: event.rangeStart,
             rangeEnd: event.rangeEnd,
             askTimeOfDay: event.askTimeOfDay,
+            decidedDate: event.decidedDate,
+            decidedSlot: event.decidedSlot,
           }}
           members={members}
           meId={me?.id ?? null}
           sheet={sheet}
         />
-        {/* 下までスクロールしたあとでも、トップ（ほかの日程・日程を作る）へ戻れるように */}
-        <Link href="/" className={`${secondaryButtonClass} mt-10 min-h-12 self-center px-8`}>
-          トップへ戻る
-        </Link>
       </main>
       <TravelAppPromo />
       <SiteFooter />

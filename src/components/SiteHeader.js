@@ -27,7 +27,8 @@ export function BackToTopLink() {
   );
 }
 
-export default function SiteHeader({ logoHref, children }) {
+// width はトップページだけ広げる（max-w-280）
+export default function SiteHeader({ logoHref, children, width = "max-w-200" }) {
   const logo = (
     <>
       <LogoMark />
@@ -36,7 +37,7 @@ export default function SiteHeader({ logoHref, children }) {
   );
 
   return (
-    <header className="mx-auto flex w-full max-w-200 flex-wrap items-center justify-between gap-4 px-5 py-4.5 sm:px-6">
+    <header className={`mx-auto flex w-full ${width} flex-wrap items-center justify-between gap-4 px-5 py-4.5 sm:px-6`}>
       {logoHref ? (
         <Link href={logoHref} className={`${logoClass} hover:text-primary`}>
           {logo}

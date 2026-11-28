@@ -8,7 +8,9 @@ import { runServerAction } from "@/lib/runServerAction";
 import { useAutoRefresh } from "@/lib/useAutoRefresh";
 import {
   castVote,
+  clearDecision,
   clearVote,
+  decideSchedule,
   replaceAvailability,
   setAvailability,
   submitAvailability,
@@ -22,6 +24,7 @@ import InviteLinkBox from "./InviteLinkBox";
 import JoinForm from "./JoinForm";
 import MemberSettings from "./MemberSettings";
 import VoteSection from "./VoteSection";
+import { formatShortDate } from "@/lib/dates";
 
 // 自分の行ける日への変更を、サーバーの応答を待たずに画面へ反映する
 function applyChange(list, change) {
@@ -38,7 +41,7 @@ function ErrorMessage({ text }) {
   );
 }
 
-// 日程ページの中身。上から「概要 → 招待リンク → 自分の行ける日 → みんなの表 → 投票 → 自分の設定」
+// 日程ページの中身。上から「概要（決まった日程） → 招待リンク → 自分の行ける日 → みんなの表 → 日程希望 → 自分の設定」
 export default function ScheduleClient({ event, members, meId, sheet }) {
   const [isPending, startTransition] = useTransition();
   const [confirmDialog, confirm] = useConfirm();
@@ -53,6 +56,8 @@ export default function ScheduleClient({ event, members, meId, sheet }) {
   const [myVote, setMyVote] = useOptimistic(
     meOnServer?.voteDate ? { date: meOnServer.voteDate, part: meOnServer.voteSlot ?? null } : null
   );
+  // 作成者が確定した日程
+  const [decided, setDecided] = useOptimistic(event.decidedDate ? { date: event.decidedDate, part: event.decidedSlot ?? null } : null);
 
   // ほかの人の変更も見えるよう、開いている間は読み直す（保存中は、押した直後の表示が戻らないよう止める）
   useAutoRefresh({ paused: isPending });
@@ -88,9 +93,30 @@ export default function ScheduleClient({ event, members, meId, sheet }) {
     run("mine", () => setMySubmitted(true), () => submitAvailability(event.id));
   };
 
+  const slotText = (date, part) => `${formatShortDate(date)}${part ? (part === "day" ? " 昼" : " 夜") : ""}`;
+
+  const decide = async (date, part) => {
+    const ok = await confirm({
+      title: `${slotText(date, part)} に確定しますか？`,
+      message: "日程ページのいちばん上に、決まった日程として出ます。あとで変えたり、取り消したりできます。",
+      confirmLabel: "確定する",
+    });
+    if (ok) run("vote", () => setDecided({ date, part }), () => decideSchedule(event.id, date, part));
+  };
+
+  const undecide = async () => {
+    const ok = await confirm({
+      title: "確定を取り消しますか？",
+      message: "決まった日程の表示が消えます。みんなの行ける日や希望はそのままです。",
+      confirmLabel: "取り消す",
+      danger: true,
+    });
+    if (ok) run("vote", () => setDecided(null), () => clearDecision(event.id));
+  };
+
   return (
     <div className="flex flex-col gap-8">
-      <EventSummary event={event} members={view} />
+      <EventSummary event={event} members={view} decided={decided} />
       <InviteLinkBox event={event} />
 
       {!me && <JoinForm event={event} />}
@@ -136,11 +162,14 @@ export default function ScheduleClient({ event, members, meId, sheet }) {
         </section>
       )}
 
-      <EveryoneTable event={event} members={view} meId={meId} />
+      <EveryoneTable event={event} members={view} meId={meId} decided={decided} />
       <VoteSection
         event={event}
         members={view}
         me={me}
+        decided={decided}
+        onDecide={decide}
+        onClearDecision={undecide}
         error={error?.area === "vote" ? <ErrorMessage text={error.text} /> : null}
         onVote={(date, part) => run("vote", () => setMyVote({ date, part }), () => castVote(event.id, date, part))}
         onClear={() => run("vote", () => setMyVote(null), () => clearVote(event.id))}

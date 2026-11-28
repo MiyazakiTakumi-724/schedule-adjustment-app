@@ -5,7 +5,7 @@ import { fieldLabelClass, primaryButtonClass, RequiredMark, textFieldClass } fro
 import { LIMITS } from "@/lib/limits";
 import { submitServerAction } from "@/lib/runServerAction";
 
-// 日程を作るフォーム。作れたら、サーバーがそのまま日程ページへ移す。
+// 日程調整をはじめるフォーム。作れたら、サーバーがそのまま日程ページへ移す。
 // （<form action> だとエラーのときに入力が消えるので、送信は自分で行い、入力を残す）
 export default function CreateEventForm({ today }) {
   const [error, setError] = useState("");
@@ -88,7 +88,7 @@ export default function CreateEventForm({ today }) {
         </p>
       )}
       <button type="submit" disabled={isPending} className={`${primaryButtonClass} min-h-13 text-base`}>
-        {isPending ? "作っています…" : "日程を作る"}
+        {isPending ? "準備しています…" : "日程調整をはじめる"}
       </button>
     </form>
   );

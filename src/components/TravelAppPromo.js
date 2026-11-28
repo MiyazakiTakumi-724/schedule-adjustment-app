@@ -2,11 +2,11 @@
 // 旅行アプリの水色を使って、このアプリとは別のアプリだと分かるようにする
 export const TRAVEL_APP_URL = "https://travel-app-xi-seven.vercel.app/";
 
-export default function TravelAppPromo() {
+export default function TravelAppPromo({ width = "max-w-200" }) {
   return (
     <aside
       aria-labelledby="travel-app-promo"
-      className="mx-auto w-full max-w-200 px-5 pb-8 sm:px-6">
+      className={`mx-auto w-full ${width} px-5 pb-8 sm:px-6`}>
       <div className="flex flex-col gap-3 rounded-xl border-[1.5px] border-travel/30 bg-[#F0F8FD] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-6">
         <div className="flex flex-col gap-1">
           <h2 id="travel-app-promo" className="font-black text-travel">
