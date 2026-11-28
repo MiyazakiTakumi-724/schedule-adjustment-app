@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef } from "react";
 import { CloseIcon } from "./icons";
 import { primaryButtonClass } from "./ui";
+import { lockBodyScroll } from "@/lib/scrollLock";
 
 const FIRST_FIELD =
   'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), select, textarea';
@@ -14,12 +15,12 @@ export default function Modal({ title, description, onClose, children }) {
 
   useEffect(() => {
     const previouslyFocused = document.activeElement;
-    const { overflow } = document.body.style;
-    document.body.style.overflow = "hidden";
+    // シートを重ねても、最後の1つが閉じたときにスクロールが戻るようにする
+    const unlockScroll = lockBodyScroll();
     panelRef.current?.querySelector(FIRST_FIELD)?.focus();
 
     return () => {
-      document.body.style.overflow = overflow;
+      unlockScroll();
       previouslyFocused?.focus?.();
     };
   }, []);
