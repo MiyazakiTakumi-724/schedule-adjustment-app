@@ -1,6 +1,6 @@
 import SlotChip from "@/components/SlotChip";
 import { daysBetween, formatDateRange } from "@/lib/dates";
-import { DecidedLabel } from "./VoteSection";
+import DecidedBanner from "./DecidedBanner";
 
 // 日程の概要：タイトル・期間・提出の状況、時間帯を聞く日程なら色の見本
 export default function EventSummary({ event, members, decided }) {
@@ -10,12 +10,7 @@ export default function EventSummary({ event, members, decided }) {
   return (
     <div className="flex flex-col gap-2.5">
       <h1 className="heading wrap-break-word text-[clamp(26px,5vw,36px)] leading-snug">{event.title}</h1>
-      {decided && (
-        <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 self-start rounded-xl bg-primary px-4 py-2.5 text-white [&_span]:text-white">
-          <span className="text-sm font-bold">日程が決まりました</span>
-          <DecidedLabel event={event} decided={decided} />
-        </p>
-      )}
+      {decided && <DecidedBanner event={event} decided={decided} />}
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-sub">
         <span>
           {formatDateRange(event.rangeStart, event.rangeEnd)}（{days}日間）
