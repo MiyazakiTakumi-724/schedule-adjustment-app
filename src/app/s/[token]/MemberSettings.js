@@ -3,6 +3,7 @@ import { useState, useTransition } from "react";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { secondaryButtonClass, textButtonClass, textFieldClass } from "@/components/ui";
 import { LIMITS } from "@/lib/limits";
+import { submitServerAction } from "@/lib/runServerAction";
 import { leaveEvent, reissueCode, renameMember } from "./actions";
 
 // 自分の設定（参加している人だけ）：ニックネームの変更、コードの発行し直し、この日程から抜ける
@@ -16,15 +17,9 @@ export default function MemberSettings({ event, me }) {
   const run = (action, done) => {
     setMessage(null);
     startTransition(async () => {
-      try {
-        const result = await action();
-        if (result?.error) setMessage({ error: true, text: result.error });
-        else if (done) setMessage({ error: false, text: done });
-      } catch (error) {
-        // 画面の移動（redirect）は、そのまま Next.js に任せる
-        if (error?.digest?.startsWith?.("NEXT_REDIRECT")) throw error;
-        setMessage({ error: true, text: "保存できませんでした。通信状況を確認して、もう一度お試しください。" });
-      }
+      const result = await submitServerAction(action);
+      if (result?.error) setMessage({ error: true, text: result.error });
+      else if (done) setMessage({ error: false, text: done });
     });
   };
 

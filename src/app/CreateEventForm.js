@@ -3,6 +3,7 @@ import { useState, useTransition } from "react";
 import { createEvent } from "./actions";
 import { fieldLabelClass, primaryButtonClass, RequiredMark, textFieldClass } from "@/components/ui";
 import { LIMITS } from "@/lib/limits";
+import { submitServerAction } from "@/lib/runServerAction";
 
 // 日程を作るフォーム。作れたら、サーバーがそのまま日程ページへ移す。
 // （<form action> だとエラーのときに入力が消えるので、送信は自分で行い、入力を残す）
@@ -18,7 +19,7 @@ export default function CreateEventForm({ today }) {
         const formData = new FormData(event.currentTarget);
         setError("");
         startTransition(async () => {
-          const result = await createEvent(null, formData);
+          const result = await submitServerAction(() => createEvent(null, formData));
           if (result?.error) setError(result.error);
         });
       }}

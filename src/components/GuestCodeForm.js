@@ -1,6 +1,7 @@
 "use client";
 import { useId, useState, useTransition } from "react";
 import { secondaryButtonClass, textFieldClass } from "./ui";
+import { submitServerAction } from "@/lib/runServerAction";
 
 // 復帰用コードを入力して、その日程に自分として戻る。
 // action は Server Action（signInWithCode）。正しいコードなら、サーバーがそのまま日程ページへ移す
@@ -16,7 +17,7 @@ export default function GuestCodeForm({ action, initialError = "", label = "復�
         const formData = new FormData(event.currentTarget);
         setError("");
         startTransition(async () => {
-          const result = await action(null, formData);
+          const result = await submitServerAction(() => action(null, formData));
           if (result?.error) setError(result.error);
         });
       }}

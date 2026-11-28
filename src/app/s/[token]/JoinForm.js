@@ -3,6 +3,7 @@ import { useState, useTransition } from "react";
 import GuestCodeForm from "@/components/GuestCodeForm";
 import { primaryButtonClass, textFieldClass } from "@/components/ui";
 import { LIMITS } from "@/lib/limits";
+import { submitServerAction } from "@/lib/runServerAction";
 import { signInWithCode } from "@/app/actions";
 import { joinEvent } from "./actions";
 
@@ -20,7 +21,7 @@ export default function JoinForm({ event }) {
           setError("");
           startTransition(async () => {
             // 参加できたら、サーバーがコードを見せる画面（?joined=1）へ移す
-            const result = await joinEvent(event.token, null, formData);
+            const result = await submitServerAction(() => joinEvent(event.token, null, formData));
             if (result?.error) setError(result.error);
           });
         }}
