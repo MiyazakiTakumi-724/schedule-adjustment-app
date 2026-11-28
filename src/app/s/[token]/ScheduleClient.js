@@ -1,5 +1,6 @@
 "use client";
 import { useOptimistic, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { CheckIcon } from "@/components/icons";
 import { primaryButtonClass, textButtonClass } from "@/components/ui";
@@ -29,11 +30,21 @@ function applyChange(list, change) {
   return change.slot ? [...rest, { date: change.date, slot: change.slot }] : rest;
 }
 
+function ErrorMessage({ text }) {
+  return (
+    <p role="alert" className="rounded-lg bg-[#FCECE8] px-4 py-3 text-sm font-bold text-danger">
+      {text}
+    </p>
+  );
+}
+
 // 日程ページの中身。上から「概要 → 招待リンク → 自分の行ける日 → みんなの表 → 投票 → 自分の設定」
 export default function ScheduleClient({ event, members, meId, sheet }) {
   const [isPending, startTransition] = useTransition();
   const [confirmDialog, confirm] = useConfirm();
-  const [error, setError] = useState("");
+  const router = useRouter();
+  // 失敗したときのエラー。押した欄のそばに出す（area は "mine"＝自分の行ける日、"vote"＝投票）
+  const [error, setError] = useState(null);
   const meOnServer = members.find((m) => m.id === meId) ?? null;
 
   // 自分の行ける日・提出・投票は、押した直後に画面へ反映する（失敗したら自然に元へ戻る）
@@ -54,12 +65,16 @@ export default function ScheduleClient({ event, members, meId, sheet }) {
   );
   const me = view.find((m) => m.id === meId) ?? null;
 
-  const run = (optimistic, action) => {
-    setError("");
+  const run = (area, optimistic, action) => {
+    setError(null);
     startTransition(async () => {
       optimistic?.();
       const result = await runServerAction(action);
-      if (result.error) setError(result.error);
+      if (result.error) {
+        setError({ area, text: result.error });
+        // だれかが参加した・修正したなどで断られたときは、最新の状態を読み直す
+        router.refresh();
+      }
     });
   };
 
@@ -70,7 +85,7 @@ export default function ScheduleClient({ event, members, meId, sheet }) {
     ) {
       return;
     }
-    run(() => setMySubmitted(true), () => submitAvailability(event.id));
+    run("mine", () => setMySubmitted(true), () => submitAvailability(event.id));
   };
 
   return (
@@ -92,17 +107,13 @@ export default function ScheduleClient({ event, members, meId, sheet }) {
               </p>
             )}
           </div>
-          {error && (
-            <p role="alert" className="rounded-lg bg-[#FCECE8] px-4 py-3 text-sm font-bold text-danger">
-              {error}
-            </p>
-          )}
+          {error?.area === "mine" && <ErrorMessage text={error.text} />}
           <AvailabilityCalendar
             event={event}
             availability={myAvailability}
             locked={mySubmitted}
-            onSet={(date, slot) => run(() => changeAvailability({ date, slot }), () => setAvailability(event.id, date, slot))}
-            onReplace={(entries) => run(() => changeAvailability({ replace: entries }), () => replaceAvailability(event.id, entries))}
+            onSet={(date, slot) => run("mine", () => changeAvailability({ date, slot }), () => setAvailability(event.id, date, slot))}
+            onReplace={(entries) => run("mine", () => changeAvailability({ replace: entries }), () => replaceAvailability(event.id, entries))}
           />
           {mySubmitted ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-line-soft/60 px-4.5 py-3">
@@ -112,7 +123,7 @@ export default function ScheduleClient({ event, members, meId, sheet }) {
               </span>
               <button
                 type="button"
-                onClick={() => run(() => setMySubmitted(false), () => unsubmitAvailability(event.id))}
+                onClick={() => run("mine", () => setMySubmitted(false), () => unsubmitAvailability(event.id))}
                 className={`${textButtonClass} -mr-2.5 hover:text-primary`}>
                 修正する
               </button>
@@ -130,8 +141,9 @@ export default function ScheduleClient({ event, members, meId, sheet }) {
         event={event}
         members={view}
         me={me}
-        onVote={(date, part) => run(() => setMyVote({ date, part }), () => castVote(event.id, date, part))}
-        onClear={() => run(() => setMyVote(null), () => clearVote(event.id))}
+        error={error?.area === "vote" ? <ErrorMessage text={error.text} /> : null}
+        onVote={(date, part) => run("vote", () => setMyVote({ date, part }), () => castVote(event.id, date, part))}
+        onClear={() => run("vote", () => setMyVote(null), () => clearVote(event.id))}
       />
       {me && <MemberSettings event={event} me={me} />}
       {sheet && me && <CodeSheet event={event} sheet={sheet} />}

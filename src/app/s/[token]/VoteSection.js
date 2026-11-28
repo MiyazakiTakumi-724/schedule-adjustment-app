@@ -9,7 +9,7 @@ const byDateThenPart = (x, y) => voteKey(x.date, x.part).localeCompare(voteKey(y
 
 // 投票の欄。全員が提出している間だけ、自分が行ける日（時間帯）の中から1票入れられる。
 // 投票は気持ちを伝えるだけで、日程は決まらない
-export default function VoteSection({ event, members, me, onVote, onClear }) {
+export default function VoteSection({ event, members, me, error, onVote, onClear }) {
   const phase = schedulePhase(members);
   const waiting = members.filter((m) => !m.submitted);
 
@@ -21,6 +21,7 @@ export default function VoteSection({ event, members, me, onVote, onClear }) {
         </h2>
         <p className="text-sm text-ink-sub">1人1票。投票は気持ちを伝えるだけで、日程は決まりません。</p>
       </div>
+      {error}
       {phase === "collecting" ? (
         <p className="rounded-xl bg-paper px-4.5 py-4 text-sm leading-relaxed text-ink-sub">
           {waiting.length > 0 ? (
