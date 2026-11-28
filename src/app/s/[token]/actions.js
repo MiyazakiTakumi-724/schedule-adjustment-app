@@ -26,6 +26,9 @@ export async function joinEvent(token, prevState, formData) {
 
   const event = await loadEventByToken(token, todayInJapan());
   if (!event) return EVENT_NOT_FOUND;
+  // このブラウザがもう参加していたら、2人目を作らずにそのまま開く
+  // （古いタブや戻るボタンで参加フォームが残っていると、同じ人が2人になり、前のコードも使えなくなるため）
+  if (await getMember(event.id)) redirect(`/s/${event.token}`);
   if (event.members.length >= MAX_MEMBERS) {
     return { error: `この日程は${MAX_MEMBERS}人まで参加できます。これ以上は参加できません` };
   }

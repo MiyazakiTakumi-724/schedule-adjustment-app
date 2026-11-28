@@ -59,6 +59,15 @@ describe("joinEvent", () => {
     expect(redirectedTo).toBe("/s/token-ev1?joined=1");
   });
 
+  it("does not make a second member for a browser that already joined", async () => {
+    await run(() => joinEvent("token-ev1", null, form("たくみ")));
+    const cookie = fakeCookies.get("m_ev1")?.value;
+    const { redirectedTo } = await run(() => joinEvent("token-ev1", null, form("たくみ")));
+    expect(fakeDb.tables.members).toHaveLength(1);
+    expect(fakeCookies.get("m_ev1")?.value).toBe(cookie);
+    expect(redirectedTo).toBe("/s/token-ev1");
+  });
+
   it("checks the nickname", async () => {
     const { result } = await run(() => joinEvent("token-ev1", null, form("")));
     expect(result).toEqual({ error: "ニックネームを入力してください" });
