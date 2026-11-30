@@ -20,7 +20,6 @@ export async function createEvent(prevState, formData) {
   if (await isRateLimited("create")) {
     return { error: "短い時間にたくさんの日程が作られたため、しばらく作れません。1時間ほど待ってからお試しください" };
   }
-  await recordRateLimit("create");
 
   // 期間が終わって30日たった日程は、ついでに消す（メンバーと行ける日もいっしょに消える）
   await prisma.event.deleteMany({ where: { rangeEnd: { lt: expiryCutoff(today) } } });
@@ -30,6 +29,7 @@ export async function createEvent(prevState, formData) {
   const event = await prisma.event.create({
     data: { ...data, token: newEventToken(), creatorKeyHash: keyedHash("creator", creatorKey) },
   });
+  await recordRateLimit("create");
   await setCreatorCookie(event.id, creatorKey);
   redirect(`/s/${event.token}`);
 }

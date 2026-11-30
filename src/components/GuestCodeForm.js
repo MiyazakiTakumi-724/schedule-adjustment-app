@@ -6,9 +6,15 @@ import { submitServerAction } from "@/lib/runServerAction";
 // 復帰用コードを入力して、その日程に自分として戻る。
 // action は Server Action（signInWithCode）。正しいコードなら、サーバーがそのまま日程ページへ移す
 export default function GuestCodeForm({ action, initialError = "", label = "復帰用コードで戻る" }) {
+  const [prevInitialError, setPrevInitialError] = useState(initialError);
   const [error, setError] = useState(initialError);
   const [isPending, startTransition] = useTransition();
   const inputId = useId();
+
+  if (initialError !== prevInitialError) {
+    setPrevInitialError(initialError);
+    setError(initialError);
+  }
 
   return (
     <form

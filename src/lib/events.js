@@ -25,3 +25,14 @@ export async function loadEventById(eventId, today) {
   if (typeof eventId !== "string" || !eventId) return null;
   return unlessExpired(await prisma.event.findUnique({ where: { id: eventId }, include: WITH_MEMBERS }), today);
 }
+
+// 競合で書き直しが必要なエラー（P2034）のときはやり直し、直列化されたトランザクションを実行する
+export async function serializableTx(fn) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await prisma.$transaction(fn, { isolationLevel: "Serializable" });
+    } catch (error) {
+      if (error?.code !== "P2034" || attempt === 2) throw error;
+    }
+  }
+}

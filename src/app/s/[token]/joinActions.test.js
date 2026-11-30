@@ -118,4 +118,26 @@ describe("joinEvent", () => {
     const { result } = await run(() => joinEvent("token-ev1", null, form("たくみ")));
     expect(result).toEqual({ error: "短い時間に何度も参加したため、しばらく参加できません。1時間ほど待ってからお試しください" });
   });
+
+  it("never exceeds MAX_MEMBERS even when 2 people join concurrently at 29 members", async () => {
+    fakeDb.reset({ events: [event("ev1")], members: members(29, "ev1") });
+    const [r1, r2] = await Promise.all([
+      run(() => joinEvent("token-ev1", null, form("人29"))),
+      run(() => joinEvent("token-ev1", null, form("人30"))),
+    ]);
+    expect(fakeDb.tables.members).toHaveLength(30);
+    const results = [r1, r2];
+    expect(results.filter((r) => r.redirectedTo === "/s/token-ev1?joined=1")).toHaveLength(1);
+    expect(results.filter((r) => r.result?.error === "この日程は30人まで参加できます。これ以上は参加できません")).toHaveLength(1);
+  });
+
+  it("keeps a single creator even when two join requests race from the creating browser", async () => {
+    fakeDb.tables.events[0].creatorKeyHash = keyedHash("creator", "CREATOR-KEY");
+    fakeCookies.set("c_ev1", "CREATOR-KEY");
+    await Promise.all([
+      run(() => joinEvent("token-ev1", null, form("たくみ1"))),
+      run(() => joinEvent("token-ev1", null, form("たくみ2"))),
+    ]);
+    expect(fakeDb.tables.members.filter((m) => m.isCreator)).toHaveLength(1);
+  });
 });

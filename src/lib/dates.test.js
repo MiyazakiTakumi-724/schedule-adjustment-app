@@ -5,7 +5,6 @@ import {
   daysBetween,
   eachDay,
   formatDateRange,
-  formatDays,
   formatShortDate,
   holidaysOf,
   isValidDate,
@@ -37,8 +36,7 @@ describe("日付の計算", () => {
     expect(formatShortDate("2026-11-14")).toBe("11/14(土)");
     expect(formatDateRange("2026-11-14", "2026-11-16")).toBe("11/14(土)〜11/16(月)");
     expect(formatDateRange("2026-11-14", "2026-11-14")).toBe("11/14(土)");
-    expect(formatDays(1)).toBe("日帰り");
-    expect(formatDays(3)).toBe("2泊3日");
+    expect(formatDateRange("2026-12-25", "2027-01-10")).toBe("2026/12/25(金)〜2027/1/10(日)");
   });
 });
 

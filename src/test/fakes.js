@@ -72,9 +72,26 @@ function removeWhere(name, test) {
   return removed;
 }
 
+const UNIQUE_FIELDS = {
+  events: [["token"]],
+  members: [["guestCodeHash"]],
+  availability: [["memberId", "date"]],
+  rateLimitHits: [],
+};
+
+function checkUnique(name, row, ignoreRow = null) {
+  for (const fields of UNIQUE_FIELDS[name]) {
+    const duplicate = tables[name].some(
+      (other) => other !== ignoreRow && fields.every((f) => row[f] !== undefined && other[f] === row[f])
+    );
+    if (duplicate) throw Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
+  }
+}
+
 function table(name) {
   const create = (data) => {
     const row = { id: `${name}-${++seq}`, ...DEFAULTS[name](), ...data };
+    checkUnique(name, row);
     tables[name].push(row);
     return row;
   };
@@ -92,6 +109,7 @@ function table(name) {
     update: async ({ where, data }) => {
       const row = tables[name].find((r) => matches(r, where));
       if (!row) throw Object.assign(new Error("Record not found"), { code: "P2025" });
+      checkUnique(name, { ...row, ...data }, row);
       return { ...Object.assign(row, data) };
     },
     updateMany: async ({ where, data }) => {
@@ -114,13 +132,35 @@ function table(name) {
   };
 }
 
+let txQueue = Promise.resolve();
+
+function snapshotTables() {
+  return Object.fromEntries(Object.entries(tables).map(([k, rows]) => [k, rows.map((r) => ({ ...r }))]));
+}
+
+function restoreTables(snap) {
+  for (const [k, rows] of Object.entries(snap)) tables[k] = rows;
+}
+
 export const fakePrisma = {
   event: table("events"),
   member: table("members"),
   availability: table("availability"),
   rateLimitHit: table("rateLimitHits"),
-  // 渡された処理を順に行う（このテスト用の DB は1つの処理の途中で割り込まれないので、そのまま行えばよい）
-  $transaction: async (actions) => (typeof actions === "function" ? actions(fakePrisma) : Promise.all(actions)),
+  $transaction: (actions) => {
+    const run = async () => {
+      const snap = snapshotTables();
+      try {
+        return typeof actions === "function" ? await actions(fakePrisma) : await Promise.all(actions);
+      } catch (error) {
+        restoreTables(snap);
+        throw error;
+      }
+    };
+    const next = txQueue.then(run, run);
+    txQueue = next.catch(() => {});
+    return next;
+  },
 };
 
 // テストごとに DB の中身を入れ直す。渡さなかったテーブルは空にする

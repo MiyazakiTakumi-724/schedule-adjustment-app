@@ -75,9 +75,13 @@ export async function clearMemberCookie(eventId) {
   (await cookies()).delete(memberCookieName(eventId));
 }
 
-// 日程を作ったブラウザに、作成者の印を保存する（DB には鍵付きハッシュだけを入れる）
+// 日程を作ったブラウザの印を保存・削除する（DB には鍵付きハッシュだけを入れる）
 export async function setCreatorCookie(eventId, key) {
   (await cookies()).set(creatorCookieName(eventId), key, MEMBER_COOKIE_OPTIONS);
+}
+
+export async function clearCreatorCookie(eventId) {
+  (await cookies()).delete(creatorCookieName(eventId));
 }
 
 // このブラウザが、その日程を作ったブラウザか
@@ -100,30 +104,34 @@ export async function getMember(eventId) {
 }
 
 // このブラウザで参加している日程（トップページから開けるようにする）。
-// Cookie に入っているコードを1つずつ確かめ、使えるものだけを返す（期限切れは除く。新しく作った順に20件まで）
+// Cookie に入っているコードを一括でハッシュ化し、1回の問い合わせで有効かつ期限内のものだけを新しい順に最大20件返す
 export async function listBrowserEvents(today) {
   const prefix = memberCookieName("");
-  const found = [];
+  const expectedEventByHash = new Map();
   for (const cookie of (await cookies()).getAll()) {
-    if (!cookie.name.startsWith(prefix) || found.length >= 20) continue;
+    if (!cookie.name.startsWith(prefix)) continue;
     const eventId = cookie.name.slice(prefix.length);
-    const member = await findMemberByCode(normalizeGuestCode(cookie.value));
-    if (member?.eventId === eventId) found.push(member);
+    const normalized = normalizeGuestCode(cookie.value);
+    if (!eventId || !normalized) continue;
+    expectedEventByHash.set(hashGuestCode(normalized), eventId);
   }
-  if (found.length === 0) return [];
+  if (expectedEventByHash.size === 0) return [];
 
-  const events = await prisma.event.findMany({
-    where: { id: { in: found.map((m) => m.eventId) } },
-    orderBy: { createdAt: "desc" },
+  const members = await prisma.member.findMany({
+    where: { guestCodeHash: { in: [...expectedEventByHash.keys()] } },
+    include: { event: true },
   });
-  return events
-    .filter((event) => !isExpired(event, today))
-    .map((event) => ({
-      token: event.token,
-      title: event.title,
-      rangeStart: event.rangeStart,
-      rangeEnd: event.rangeEnd,
-      nickname: found.find((m) => m.eventId === event.id).name,
+
+  return members
+    .filter((m) => m.event && expectedEventByHash.get(m.guestCodeHash) === m.eventId && !isExpired(m.event, today))
+    .sort((a, b) => b.event.createdAt - a.event.createdAt)
+    .slice(0, 20)
+    .map((m) => ({
+      token: m.event.token,
+      title: m.event.title,
+      rangeStart: m.event.rangeStart,
+      rangeEnd: m.event.rangeEnd,
+      nickname: m.name,
     }));
 }
 

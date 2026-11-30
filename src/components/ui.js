@@ -12,6 +12,9 @@ export const textFieldClass =
 
 export const fieldLabelClass = "text-sm font-bold text-ink-sub";
 
+// 曜日の色は「字」だけに付ける（昼・夜の「塗り」とは形で見分けられるように）
+export const DAY_KIND_TEXT = { holiday: "text-slot-day", saturday: "text-slot-night", weekday: "text-ink" };
+
 // 入力が必須の項目のラベルに付ける印
 export function RequiredMark() {
   return <span className="ml-1 text-xs font-bold text-danger">必須</span>;

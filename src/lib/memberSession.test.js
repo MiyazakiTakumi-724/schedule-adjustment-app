@@ -5,8 +5,9 @@ vi.mock("next/headers", () => ({ cookies: async () => fakeCookies, headers: asyn
 vi.mock("@/lib/prisma", async () => ({ prisma: (await import("@/test/fakes")).fakePrisma }));
 
 const { hashGuestCode, normalizeGuestCode } = await import("./guestCode");
-const { findMemberByCode, getMember, issueCode, listBrowserEvents, readMemberCode, setMemberCookie, verifyCode } =
+const { findMemberByCode, getMember, isCreatorBrowser, issueCode, listBrowserEvents, readMemberCode, setMemberCookie, verifyCode } =
   await import("./memberSession");
+const { keyedHash } = await import("./secretHash");
 
 const TODAY = "2026-11-28";
 const event = (id, over = {}) => ({
@@ -95,6 +96,38 @@ describe("listBrowserEvents", () => {
       { token: "token-ev2", title: "日程 ev2", rangeStart: "2026-12-01", rangeEnd: "2026-12-31", nickname: "名前m2" },
       { token: "token-ev1", title: "日程 ev1", rangeStart: "2026-12-01", rangeEnd: "2026-12-31", nickname: "名前m1" },
     ]);
+  });
+
+  it("still returns active events even when more than 20 expired cookies appear earlier", async () => {
+    const alphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+    const makeCode = (i) => `AAAAAAAA${alphabet[Math.floor(i / alphabet.length)]}${alphabet[i % alphabet.length]}`;
+    const expiredEvents = Array.from({ length: 22 }, (_, i) => event(`exp${i}`, { rangeEnd: "2026-10-01" }));
+    const membersData = expiredEvents.map((ev, i) => {
+      const code = makeCode(i);
+      fakeCookies.set(`m_${ev.id}`, code);
+      return member(`mExp${i}`, ev.id, code);
+    });
+    fakeDb.reset({
+      events: [...expiredEvents, event("ev1", { createdAt: new Date("2026-11-05T00:00:00Z") })],
+      members: [...membersData, member("m1", "ev1", CODE_A)],
+    });
+    fakeCookies.set("m_ev1", normalizeGuestCode(CODE_A));
+
+    expect(await listBrowserEvents(TODAY)).toEqual([
+      { token: "token-ev1", title: "日程 ev1", rangeStart: "2026-12-01", rangeEnd: "2026-12-31", nickname: "名前m1" },
+    ]);
+  });
+});
+
+describe("isCreatorBrowser", () => {
+  it("matches only the browser that created the event", async () => {
+    const ev = event("ev1", { creatorKeyHash: keyedHash("creator", "secret-key") });
+    expect(await isCreatorBrowser(ev)).toBe(false);
+    fakeCookies.set("c_ev1", "wrong");
+    expect(await isCreatorBrowser(ev)).toBe(false);
+    fakeCookies.set("c_ev1", "secret-key");
+    expect(await isCreatorBrowser(ev)).toBe(true);
+    expect(await isCreatorBrowser(event("ev2"))).toBe(false);
   });
 });
 

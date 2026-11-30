@@ -3,20 +3,22 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { daysBetween, isValidDate, todayInJapan } from "@/lib/dates";
+import { todayInJapan } from "@/lib/dates";
 import { checkNickname } from "@/lib/eventInput";
-import { EVENT_NOT_FOUND, loadEventById, loadEventByToken } from "@/lib/events";
+import { EVENT_NOT_FOUND, loadEventById, loadEventByToken, serializableTx } from "@/lib/events";
 import { generateGuestCode, hashGuestCode, normalizeGuestCode } from "@/lib/guestCode";
 import {
+  clearCreatorCookie,
   clearMemberCookie,
   getMember,
   isCreatorBrowser,
   isRateLimited,
   issueCode,
+  readMemberCode,
   recordRateLimit,
   setMemberCookie,
 } from "@/lib/memberSession";
-import { isSlotInEvent, isVoteValid, MAX_MEMBERS, schedulePhase, SLOTS } from "@/lib/schedule";
+import { inRange, isExpired, isSlotInEvent, isVoteValid, MAX_MEMBERS, schedulePhase, SLOTS } from "@/lib/schedule";
 
 // ニックネームを入れて日程に参加する。参加したら、復帰用コードを見せる（?joined=1）。
 // （Cookie を保存すると画面が描き直されるので、コードは戻り値ではなく、移動先で Cookie から読んで見せる）
@@ -25,7 +27,8 @@ export async function joinEvent(token, prevState, formData) {
   const nicknameError = checkNickname(nickname);
   if (nicknameError) return nicknameError;
 
-  const event = await loadEventByToken(token, todayInJapan());
+  const today = todayInJapan();
+  const event = await loadEventByToken(token, today);
   if (!event) return EVENT_NOT_FOUND;
   // このブラウザがもう参加していたら、2人目を作らずにそのまま開く
   // （古いタブや戻るボタンで参加フォームが残っていると、同じ人が2人になり、前のコードも使えなくなるため）
@@ -37,16 +40,35 @@ export async function joinEvent(token, prevState, formData) {
   if (await isRateLimited("join")) {
     return { error: "短い時間に何度も参加したため、しばらく参加できません。1時間ほど待ってからお試しください" };
   }
-  await recordRateLimit("join");
 
-  // コードは約50ビットなので重なることはまずない（重なったら DB の一意制約でエラーになり、もう一度参加してもらう）
-  const code = generateGuestCode();
-  // 日程を作ったブラウザから参加した人が作成者（作成者は1人だけ）
-  const isCreator = !event.members.some((m) => m.isCreator) && (await isCreatorBrowser(event));
-  await prisma.member.create({
-    data: { eventId: event.id, name: nickname, guestCodeHash: hashGuestCode(normalizeGuestCode(code)), isCreator },
+  const creatorBrowser = await isCreatorBrowser(event);
+  const outcome = await serializableTx(async (tx) => {
+    const current = await tx.event.findUnique({ where: { token }, include: { members: true } });
+    if (!current || isExpired(current, today)) return EVENT_NOT_FOUND;
+    if (current.members.length >= MAX_MEMBERS) {
+      return { error: `この日程は${MAX_MEMBERS}人まで参加できます。これ以上は参加できません` };
+    }
+    // 日程を作ったブラウザから参加した人が作成者（作成者は1人だけ）
+    const isCreator = !current.members.some((m) => m.isCreator) && creatorBrowser;
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const code = generateGuestCode();
+      try {
+        await tx.member.create({
+          data: { eventId: current.id, name: nickname, guestCodeHash: hashGuestCode(normalizeGuestCode(code)), isCreator },
+        });
+        return { ok: true, code, isCreator };
+      } catch (error) {
+        if (error?.code !== "P2002") throw error;
+      }
+    }
+    throw new Error("復帰用コードを発行できませんでした");
   });
-  await setMemberCookie(event.id, code);
+
+  if (outcome.error) return outcome;
+  await recordRateLimit("join");
+  await setMemberCookie(event.id, outcome.code);
+  if (outcome.isCreator) await clearCreatorCookie(event.id);
   redirect(`/s/${event.token}?joined=1`);
 }
 
@@ -69,11 +91,18 @@ async function requireMe(eventId) {
 
 const refresh = (event) => revalidatePath(`/s/${event.token}`);
 
-const inRange = (event, date) =>
-  isValidDate(date) && daysBetween(event.rangeStart, date) >= 0 && daysBetween(date, event.rangeEnd) >= 0;
-
 // その日程で付けられるもの（時間帯を聞かない日程は "both"＝行ける だけ）
 const isAllowedSlot = (event, slot) => (event.askTimeOfDay ? SLOTS.includes(slot) : slot === "both");
+
+async function whileUnsubmitted(memberId, writeFn) {
+  return serializableTx(async (tx) => {
+    const current = await tx.member.findUnique({ where: { id: memberId } });
+    if (!current) return NOT_MEMBER;
+    if (current.submitted) return SUBMITTED;
+    await writeFn(tx);
+    return { ok: true };
+  });
+}
 
 // 自分の行ける日を1日分付ける・付け替える（slot が null なら外す）。提出するまでは何度でも変えられる
 export async function setAvailability(eventId, date, slot) {
@@ -82,15 +111,16 @@ export async function setAvailability(eventId, date, slot) {
   if (me.submitted) return SUBMITTED;
   if (!inRange(event, date) || (slot !== null && !isAllowedSlot(event, slot))) return INVALID_INPUT;
 
-  if (slot === null) {
-    await prisma.availability.deleteMany({ where: { memberId: me.id, date } });
-  } else {
-    await prisma.availability.upsert({
-      where: { memberId_date: { memberId: me.id, date } },
-      create: { memberId: me.id, date, slot },
-      update: { slot },
-    });
-  }
+  const res = await whileUnsubmitted(me.id, (tx) =>
+    slot === null
+      ? tx.availability.deleteMany({ where: { memberId: me.id, date } })
+      : tx.availability.upsert({
+          where: { memberId_date: { memberId: me.id, date } },
+          create: { memberId: me.id, date, slot },
+          update: { slot },
+        })
+  );
+  if (res.error) return res;
   refresh(event);
   return { ok: true };
 }
@@ -106,10 +136,13 @@ export async function replaceAvailability(eventId, entries) {
 
   // 同じ日が2回あれば、あとのものを使う
   const byDate = new Map(entries.map((e) => [e.date, e.slot]));
-  await prisma.$transaction([
-    prisma.availability.deleteMany({ where: { memberId: me.id } }),
-    prisma.availability.createMany({ data: [...byDate].map(([date, slot]) => ({ memberId: me.id, date, slot })) }),
-  ]);
+  const res = await whileUnsubmitted(me.id, async (tx) => {
+    await tx.availability.deleteMany({ where: { memberId: me.id } });
+    if (byDate.size > 0) {
+      await tx.availability.createMany({ data: [...byDate].map(([date, slot]) => ({ memberId: me.id, date, slot })) });
+    }
+  });
+  if (res.error) return res;
   refresh(event);
   return { ok: true };
 }
@@ -119,11 +152,18 @@ export async function submitAvailability(eventId) {
   const { me, event, error } = await requireMe(eventId);
   if (error) return { error };
 
-  const voteStillFits = me.voteDate && isVoteValid(event, { ...me, submitted: true }, me.voteDate, me.voteSlot ?? null);
-  await prisma.member.update({
-    where: { id: me.id },
-    data: voteStillFits ? { submitted: true } : { submitted: true, voteDate: null, voteSlot: null },
+  const res = await serializableTx(async (tx) => {
+    const current = await tx.member.findUnique({ where: { id: me.id }, include: { availability: true } });
+    if (!current) return NOT_MEMBER;
+    const voteStillFits =
+      current.voteDate && isVoteValid(event, { ...current, submitted: true }, current.voteDate, current.voteSlot ?? null);
+    await tx.member.update({
+      where: { id: me.id },
+      data: voteStillFits ? { submitted: true } : { submitted: true, voteDate: null, voteSlot: null },
+    });
+    return { ok: true };
   });
+  if (res.error) return res;
   refresh(event);
   return { ok: true };
 }
@@ -141,11 +181,23 @@ export async function unsubmitAvailability(eventId) {
 export async function castVote(eventId, date, part) {
   const { me, event, error } = await requireMe(eventId);
   if (error) return { error };
-  if (schedulePhase(event.members) !== "voting") return { error: "全員が提出すると投票できます" };
   const votePart = part ?? null;
-  if (!isVoteValid(event, me, date, votePart)) return { error: "自分が行ける日（時間帯）の中から選んでください" };
 
-  await prisma.member.update({ where: { id: me.id }, data: { voteDate: date, voteSlot: votePart } });
+  const res = await serializableTx(async (tx) => {
+    const currentEvent = await tx.event.findUnique({
+      where: { id: event.id },
+      include: { members: { include: { availability: true }, orderBy: { createdAt: "asc" } } },
+    });
+    const currentMe = currentEvent?.members.find((m) => m.id === me.id);
+    if (!currentMe) return NOT_MEMBER;
+    if (schedulePhase(currentEvent.members) !== "voting") return { error: "全員が提出すると投票できます" };
+    if (!isVoteValid(currentEvent, currentMe, date, votePart)) {
+      return { error: "自分が行ける日（時間帯）の中から選んでください" };
+    }
+    await tx.member.update({ where: { id: me.id }, data: { voteDate: date, voteSlot: votePart } });
+    return { ok: true };
+  });
+  if (res.error) return res;
   refresh(event);
   return { ok: true };
 }
@@ -185,6 +237,21 @@ export async function clearDecision(eventId) {
   return { ok: true };
 }
 
+// 未提出・重複しているメンバーを外す（作成者だけ。自分自身は下の「この日程から抜ける」を使う）
+export async function removeMember(eventId, targetMemberId) {
+  const { me, event, error } = await requireMe(eventId);
+  if (error) return { error };
+  if (!me.isCreator) return { error: "メンバーを外せるのは作成者だけです" };
+  if (typeof targetMemberId !== "string" || !targetMemberId) return INVALID_INPUT;
+  if (targetMemberId === me.id) return { error: "自分自身は「この日程から抜ける」から抜けてください" };
+
+  const deleted = await prisma.member.deleteMany({ where: { id: targetMemberId, eventId: event.id } });
+  if (deleted.count === 0) return { error: "メンバーが見つかりません。ページを読み込み直してください" };
+
+  refresh(event);
+  return { ok: true };
+}
+
 // 自分のニックネームを変える
 export async function renameMember(eventId, prevState, formData) {
   const { me, event, error } = await requireMe(eventId);
@@ -196,6 +263,15 @@ export async function renameMember(eventId, prevState, formData) {
   await prisma.member.update({ where: { id: me.id }, data: { name: nickname } });
   refresh(event);
   return { ok: true };
+}
+
+// 自分の今の復帰用コードを読む（古いコードを無効化せずに確認する）
+export async function getMyRecoveryCode(eventId) {
+  const { event, error } = await requireMe(eventId);
+  if (error) return { error };
+  const code = await readMemberCode(event.id);
+  if (!code) return NOT_MEMBER;
+  return { ok: true, code };
 }
 
 // 自分の復帰用コードを発行し直す（前のコードと専用リンクは使えなくなる）。新しいコードは移動先で見せる
@@ -211,8 +287,9 @@ export async function reissueCode(eventId) {
 export async function leaveEvent(eventId) {
   const { me, event, error } = await requireMe(eventId);
   if (error) return { error };
-  await prisma.member.delete({ where: { id: me.id } });
+  await prisma.member.deleteMany({ where: { id: me.id } });
   await clearMemberCookie(event.id);
+  if (me.isCreator) await clearCreatorCookie(event.id);
   refresh(event);
   redirect(`/s/${event.token}`);
 }

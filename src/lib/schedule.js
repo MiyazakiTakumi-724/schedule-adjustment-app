@@ -13,6 +13,7 @@ export const KEEP_DAYS_AFTER_END = 30; // 期間が終わって30日たったら
 export const MAX_MEMBERS = 30; // 1つの日程に参加できる人数
 export const SLOTS = ["day", "night", "both"];
 export const SLOT_LABELS = { day: "昼", night: "夜", both: "両" };
+export const PART_LABELS = { day: "昼", night: "夜" };
 
 // その日程で数える時間帯
 export function partsOf(event) {
@@ -51,7 +52,7 @@ export function isAllAvailable(members, date, part) {
   return submitted.length >= 2 && countAvailable(members, date, part) === submitted.length;
 }
 
-const inRange = (event, date) =>
+export const inRange = (event, date) =>
   isValidDate(date) && daysBetween(event.rangeStart, date) >= 0 && daysBetween(date, event.rangeEnd) >= 0;
 
 const PART_ORDER = { day: 0, night: 1 };
@@ -100,14 +101,24 @@ export function tallyVotes(event, members) {
 // 長くなるので、票の多い順 → 行ける人の多い順 → 日付順にして、上のほうだけ見ても候補が分かるようにする
 export function slotOptions(event, members) {
   const votes = new Map(tallyVotes(event, members).map((t) => [voteKey(t.date, t.part), t.voterIds]));
-  const options = [];
-  for (const date of [...new Set(submittedOf(members).flatMap((m) => m.availability.map((a) => a.date)))]) {
-    if (!inRange(event, date)) continue;
-    for (const part of partsOf(event)) {
-      const count = countAvailable(members, date, part);
-      if (count > 0) options.push({ date, part, count, voterIds: votes.get(voteKey(date, part)) ?? [] });
+  const parts = partsOf(event);
+  const counts = new Map();
+  for (const member of submittedOf(members)) {
+    for (const { date, slot } of member.availability) {
+      if (!inRange(event, date)) continue;
+      for (const part of parts) {
+        if (!covers(slot, part)) continue;
+        const key = voteKey(date, part);
+        const existing = counts.get(key);
+        if (existing) existing.count += 1;
+        else counts.set(key, { date, part, count: 1 });
+      }
     }
   }
+  const options = [...counts.entries()].map(([key, item]) => ({
+    ...item,
+    voterIds: votes.get(key) ?? [],
+  }));
   return options.sort((x, y) => y.voterIds.length - x.voterIds.length || y.count - x.count || byDateThenPart(x, y));
 }
 

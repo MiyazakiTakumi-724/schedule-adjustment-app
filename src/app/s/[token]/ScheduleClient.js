@@ -11,6 +11,7 @@ import {
   clearDecision,
   clearVote,
   decideSchedule,
+  removeMember,
   replaceAvailability,
   setAvailability,
   submitAvailability,
@@ -22,6 +23,7 @@ import EventSummary from "./EventSummary";
 import EveryoneTable from "./EveryoneTable";
 import InviteLinkBox from "./InviteLinkBox";
 import JoinForm from "./JoinForm";
+import MemberManageModal from "./MemberManageModal";
 import MemberSettings from "./MemberSettings";
 import VoteSection from "./VoteSection";
 import { formatShortDate } from "@/lib/dates";
@@ -42,15 +44,16 @@ function ErrorMessage({ text }) {
 }
 
 // 日程ページの中身。上から「概要（決まった日程） → 招待リンク → 自分の行ける日 → みんなの表 → 日程希望 → 自分の設定」
-export default function ScheduleClient({ event, members, meId, sheet }) {
+export default function ScheduleClient({ event, members, meId, isCreatorBrowser = false, sheet }) {
   const [isPending, startTransition] = useTransition();
   const [confirmDialog, confirm] = useConfirm();
   const router = useRouter();
-  // 失敗したときのエラー。押した欄のそばに出す（area は "mine"＝自分の行ける日、"vote"＝投票）
+  // 失敗したときのエラー。押した欄のそばに出す（area は "mine"＝自分の行ける日、"vote"＝投票、"members"＝メンバー整理）
   const [error, setError] = useState(null);
+  const [managingMembers, setManagingMembers] = useState(false);
   const meOnServer = members.find((m) => m.id === meId) ?? null;
 
-  // 自分の行ける日・提出・投票は、押した直後に画面へ反映する（失敗したら自然に元へ戻る）
+  // 自分の行ける日・提出・投票・メンバー除外は、押した直後に画面へ反映する（失敗したら自然に元へ戻る）
   const [myAvailability, changeAvailability] = useOptimistic(meOnServer?.availability ?? [], applyChange);
   const [mySubmitted, setMySubmitted] = useOptimistic(meOnServer?.submitted ?? false);
   const [myVote, setMyVote] = useOptimistic(
@@ -58,16 +61,19 @@ export default function ScheduleClient({ event, members, meId, sheet }) {
   );
   // 作成者が確定した日程
   const [decided, setDecided] = useOptimistic(event.decidedDate ? { date: event.decidedDate, part: event.decidedSlot ?? null } : null);
+  const [removedIds, addRemovedId] = useOptimistic([], (ids, id) => (ids.includes(id) ? ids : [...ids, id]));
 
   // ほかの人の変更も見えるよう、開いている間は読み直す（保存中は、押した直後の表示が戻らないよう止める）
   useAutoRefresh({ paused: isPending });
 
-  // 表や投票には、自分の分を押した直後の値に置き換えたものを渡す
-  const view = members.map((m) =>
-    m.id === meId
-      ? { ...m, availability: myAvailability, submitted: mySubmitted, voteDate: myVote?.date ?? null, voteSlot: myVote?.part ?? null }
-      : m
-  );
+  // 表や投票には、自分の分と除外したメンバーを押した直後の値に置き換えたものを渡す
+  const view = members
+    .filter((m) => !removedIds.includes(m.id))
+    .map((m) =>
+      m.id === meId
+        ? { ...m, availability: myAvailability, submitted: mySubmitted, voteDate: myVote?.date ?? null, voteSlot: myVote?.part ?? null }
+        : m
+    );
   const me = view.find((m) => m.id === meId) ?? null;
 
   const run = (area, optimistic, action) => {
@@ -93,6 +99,30 @@ export default function ScheduleClient({ event, members, meId, sheet }) {
     run("mine", () => setMySubmitted(true), () => submitAvailability(event.id));
   };
 
+  const replaceAllAvailability = async (entries) => {
+    if (entries.length === 0 && myAvailability.length > 0) {
+      const ok = await confirm({
+        title: "行ける日をすべて外しますか？",
+        message: "これまでに付けた行ける日がすべて消えます。",
+        confirmLabel: "全部外す",
+        danger: true,
+      });
+      if (!ok) return;
+    } else if (
+      event.askTimeOfDay &&
+      entries.length > 0 &&
+      myAvailability.some((a) => entries.every((e) => e.date !== a.date || e.slot !== a.slot))
+    ) {
+      const ok = await confirm({
+        title: "いま付けている行ける日を上書きしますか？",
+        message: "まとめて選ぶと、いま付いている行ける日や時間帯は上書きされます。",
+        confirmLabel: "上書きする",
+      });
+      if (!ok) return;
+    }
+    run("mine", () => changeAvailability({ replace: entries }), () => replaceAvailability(event.id, entries));
+  };
+
   const slotText = (date, part) => `${formatShortDate(date)}${part ? (part === "day" ? " 昼" : " 夜") : ""}`;
 
   const decide = async (date, part) => {
@@ -114,12 +144,22 @@ export default function ScheduleClient({ event, members, meId, sheet }) {
     if (ok) run("vote", () => setDecided(null), () => clearDecision(event.id));
   };
 
+  const expelMember = async (member) => {
+    const ok = await confirm({
+      title: `${member.name}さんをこの日程から外しますか？`,
+      message: "この人の行ける日と投票が消えます。元に戻せません。",
+      confirmLabel: "外す",
+      danger: true,
+    });
+    if (ok) run("members", () => addRemovedId(member.id), () => removeMember(event.id, member.id));
+  };
+
   return (
     <div className="flex flex-col gap-8">
       <EventSummary event={event} members={view} decided={decided} />
       <InviteLinkBox event={event} />
 
-      {!me && <JoinForm event={event} />}
+      {!me && <JoinForm event={event} isCreatorBrowser={isCreatorBrowser} />}
       {me && (
         <section aria-labelledby="mine" className="flex flex-col gap-3">
           <div className="flex flex-col gap-0.5">
@@ -129,7 +169,7 @@ export default function ScheduleClient({ event, members, meId, sheet }) {
             {!mySubmitted && (
               <p className="phrase text-sm leading-relaxed text-ink-sub">
                 {event.askTimeOfDay ? "「昼・夜・両方」を選んでから、行ける日を押してください。" : "行ける日を押してください。"}
-                付け終わったら「提出する」を押します。
+                付け終わったら下の「行ける日を提出する」を押します。
               </p>
             )}
           </div>
@@ -139,7 +179,7 @@ export default function ScheduleClient({ event, members, meId, sheet }) {
             availability={myAvailability}
             locked={mySubmitted}
             onSet={(date, slot) => run("mine", () => changeAvailability({ date, slot }), () => setAvailability(event.id, date, slot))}
-            onReplace={(entries) => run("mine", () => changeAvailability({ replace: entries }), () => replaceAvailability(event.id, entries))}
+            onReplace={replaceAllAvailability}
           />
           {mySubmitted ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-line-soft/60 px-4.5 py-3">
@@ -162,7 +202,17 @@ export default function ScheduleClient({ event, members, meId, sheet }) {
         </section>
       )}
 
-      <EveryoneTable event={event} members={view} meId={meId} decided={decided} />
+      <EveryoneTable
+        event={event}
+        members={view}
+        meId={meId}
+        decided={decided}
+        isCreator={Boolean(me?.isCreator)}
+        onManageMembers={() => {
+          setError(null);
+          setManagingMembers(true);
+        }}
+      />
       <VoteSection
         event={event}
         members={view}
@@ -170,11 +220,24 @@ export default function ScheduleClient({ event, members, meId, sheet }) {
         decided={decided}
         onDecide={decide}
         onClearDecision={undecide}
+        onManageMembers={() => {
+          setError(null);
+          setManagingMembers(true);
+        }}
         error={error?.area === "vote" ? <ErrorMessage text={error.text} /> : null}
         onVote={(date, part) => run("vote", () => setMyVote({ date, part }), () => castVote(event.id, date, part))}
         onClear={() => run("vote", () => setMyVote(null), () => clearVote(event.id))}
       />
       {me && <MemberSettings event={event} me={me} />}
+      {managingMembers && me?.isCreator && (
+        <MemberManageModal
+          members={view}
+          meId={me.id}
+          error={error?.area === "members" ? error.text : ""}
+          onRemove={expelMember}
+          onClose={() => setManagingMembers(false)}
+        />
+      )}
       {sheet && me && <CodeSheet event={event} sheet={sheet} />}
       {confirmDialog}
     </div>

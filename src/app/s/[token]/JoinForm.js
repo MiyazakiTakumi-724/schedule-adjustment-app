@@ -8,12 +8,18 @@ import { signInWithCode } from "@/app/actions";
 import { joinEvent } from "./actions";
 
 // まだ参加していない人の欄：ニックネームで参加する。前に参加した人は、復帰用コードで戻れる
-export default function JoinForm({ event }) {
+export default function JoinForm({ event, isCreatorBrowser = false }) {
   const [error, setError] = useState("");
   const [isPending, startTransition] = useTransition();
 
   return (
     <section aria-labelledby="join" className="flex flex-col gap-5 rounded-2xl bg-paper px-5 py-6 sm:px-7">
+      {isCreatorBrowser && (
+        <p className="phrase rounded-xl border border-primary/30 bg-ground/70 px-4 py-3 text-xs leading-relaxed text-ink-sub">
+          <b className="text-primary">このブラウザで日程を作りました。</b>
+          ここから参加するとあなたが作成者になり、日程の確定やメンバーの整理ができます（スマホなど別の端末から入力したい場合も、先にこのブラウザで参加してから復帰用コードで移ってください）。
+        </p>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();

@@ -2,15 +2,25 @@
 import { CheckIcon } from "@/components/icons";
 import SlotChip from "@/components/SlotChip";
 import { formatShortDate } from "@/lib/dates";
-import { schedulePhase, slotOptions, voteCandidates, voteKey } from "@/lib/schedule";
+import { PART_LABELS, schedulePhase, slotOptions, voteCandidates, voteKey } from "@/lib/schedule";
 
-const PART_LABELS = { day: "昼", night: "夜" };
 // これより多いときは、上のほうだけ見せて、残りは枠の中でスクロールして見る
 const FOLD_AFTER = 5;
 
 // 日程希望の欄。提出した人のだれかが行ける日（時間帯）を、票の多い順に並べる。
 // 全員が提出している間だけ、自分が行ける日の中から1票入れられる。作成者には「この日に確定」も出す
-export default function VoteSection({ event, members, me, decided, error, onVote, onClear, onDecide, onClearDecision }) {
+export default function VoteSection({
+  event,
+  members,
+  me,
+  decided,
+  error,
+  onVote,
+  onClear,
+  onDecide,
+  onClearDecision,
+  onManageMembers,
+}) {
   const phase = schedulePhase(members);
   const waiting = members.filter((m) => !m.submitted);
   const options = slotOptions(event, members);
@@ -34,7 +44,7 @@ export default function VoteSection({ event, members, me, decided, error, onVote
       </div>
       {error}
       {decided && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border-[1.5px] border-primary bg-line-soft px-4.5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-xl border-[1.5px] border-primary bg-line-soft px-4.5 py-3">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="text-sm font-bold text-primary">決まった日程</span>
             <DecidedLabel event={event} decided={decided} />
@@ -43,23 +53,33 @@ export default function VoteSection({ event, members, me, decided, error, onVote
             <button
               type="button"
               onClick={onClearDecision}
-              className="inline-flex min-h-10 shrink-0 items-center px-2 text-xs font-bold text-ink-muted transition-colors hover:text-danger focus-visible:outline-2 focus-visible:outline-primary">
+              className="inline-flex min-h-10 shrink-0 items-center px-2 text-xs font-bold whitespace-nowrap text-ink-muted transition-colors hover:text-danger focus-visible:outline-2 focus-visible:outline-primary">
               確定を取り消す
             </button>
           )}
         </div>
       )}
       {phase === "collecting" && (
-        <p className="rounded-xl bg-paper px-4.5 py-3.5 text-sm leading-relaxed text-ink-sub">
-          {waiting.length > 0 ? (
-            <>
-              <b className="text-ink">{waiting.map((m) => `${m.name}さん`).join("、")}</b>
-              が提出すると投票できます。
-            </>
-          ) : (
-            "参加した人が全員提出すると、投票できます。"
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-paper px-4.5 py-3.5 text-sm leading-relaxed text-ink-sub">
+          <p>
+            {waiting.length > 0 ? (
+              <>
+                <b className="text-ink">{waiting.map((m) => `${m.name}さん`).join("、")}</b>
+                が提出すると投票できます。
+              </>
+            ) : (
+              "参加した人が全員提出すると、投票できます。"
+            )}
+          </p>
+          {isCreator && waiting.some((m) => m.id !== me?.id) && (
+            <button
+              type="button"
+              onClick={onManageMembers}
+              className="inline-flex min-h-9 shrink-0 items-center text-xs font-bold text-primary transition-colors hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-primary">
+              未提出の人を外す
+            </button>
           )}
-        </p>
+        </div>
       )}
 
       {options.length === 0 ? (
@@ -85,6 +105,9 @@ export default function VoteSection({ event, members, me, decided, error, onVote
                     type="button"
                     disabled={!canVote}
                     aria-pressed={mine}
+                    aria-label={`${formatShortDate(date)}${part ? ` ${PART_LABELS[part]}` : ""} 行ける${count}人 ${voterIds.length}票${
+                      mine ? "（投票済み・押すと取り消し）" : canVote ? "（押して投票）" : ""
+                    }`}
                     onClick={() => (mine ? onClear() : onVote(date, part))}
                     className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl px-4 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default ${
                       mine ? "bg-line-soft" : canVote ? "hover:bg-ground/60" : ""

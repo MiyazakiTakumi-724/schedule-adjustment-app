@@ -12,12 +12,16 @@ const SUBTITLE = "みんなの行ける日を、ログインなしで";
 // 取れなかったときは null を返し、字なしの図だけの画像にする（ビルドを止めない）
 async function loadFont(text) {
   try {
-    const css = await (
-      await fetch(`https://fonts.googleapis.com/css2?family=M+PLUS+1:wght@800&text=${encodeURIComponent(text)}`)
-    ).text();
+    const cssRes = await fetch(`https://fonts.googleapis.com/css2?family=M+PLUS+1:wght@800&text=${encodeURIComponent(text)}`, {
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!cssRes.ok) return null;
+    const css = await cssRes.text();
     const url = css.match(/src: url\((.+?)\) format\('(?:opentype|truetype)'\)/)?.[1];
     if (!url) return null;
-    return await (await fetch(url)).arrayBuffer();
+    const fontRes = await fetch(url, { signal: AbortSignal.timeout(4000) });
+    if (!fontRes.ok) return null;
+    return await fontRes.arrayBuffer();
   } catch {
     return null;
   }

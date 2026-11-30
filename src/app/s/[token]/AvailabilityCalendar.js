@@ -1,12 +1,10 @@
 "use client";
 import { useState } from "react";
 import SlotChip from "@/components/SlotChip";
-import { addDays, dayKind, eachDay, formatShortDate, holidayName, parseDate } from "@/lib/dates";
+import { DAY_KIND_TEXT } from "@/components/ui";
+import { addDays, dayKind, eachDay, formatShortDate, holidayName, parseDate, WEEKDAYS } from "@/lib/dates";
 import { slotOn } from "@/lib/schedule";
 
-const WEEKDAY_LABELS = ["日", "月", "火", "水", "木", "金", "土"];
-// 曜日の色は「字」だけに付ける（昼・夜の「塗り」とは形で見分けられるように）
-const KIND_TEXT = { holiday: "text-slot-day", saturday: "text-slot-night", weekday: "text-ink" };
 const BRUSHES = [
   { slot: "day", label: "昼" },
   { slot: "night", label: "夜" },
@@ -79,7 +77,7 @@ function MonthCalendars({ event, me, locked, onPress }) {
   }
 
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className={months.length > 1 ? "grid gap-4 md:grid-cols-2" : "grid max-w-md gap-4"}>
       {months.map((first) => {
         const start = parseDate(first);
         const lastDay = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate();
@@ -92,7 +90,7 @@ function MonthCalendars({ event, me, locked, onPress }) {
               {start.getUTCFullYear()}年{start.getUTCMonth() + 1}月
             </p>
             <div className="grid grid-cols-7 gap-1 text-center">
-              {WEEKDAY_LABELS.map((label, index) => (
+              {WEEKDAYS.map((label, index) => (
                 <span
                   key={label}
                   className={`pb-1 text-xs font-bold ${index === 0 ? "text-slot-day" : index === 6 ? "text-slot-night" : "text-ink-muted"}`}>
@@ -125,7 +123,7 @@ function MonthCalendars({ event, me, locked, onPress }) {
                     onClick={() => onPress(date)}
                     className={`flex aspect-square flex-col items-center justify-center gap-0.5 rounded-lg text-sm leading-none font-bold transition-colors focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default ${
                       slot ? "bg-line-soft" : "bg-ground/70 enabled:hover:bg-line-soft"
-                    } ${KIND_TEXT[dayKind(date)]} ${locked && !slot ? "opacity-60" : ""}`}>
+                    } ${DAY_KIND_TEXT[dayKind(date)]} ${locked && !slot ? "opacity-60" : ""}`}>
                     {Number(date.slice(8))}
                     {slot && <SlotChip slot={slot} timeOfDay={event.askTimeOfDay} size="xs" />}
                   </button>

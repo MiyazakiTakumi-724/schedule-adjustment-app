@@ -1,5 +1,8 @@
 # 日程調整アプリ 設計書
 
+> [!NOTE]
+> これは初版作成時の設計書です。その後、作成者による日程確定・卓上カレンダー風バナー・日付横並び表・メンバー整理・復帰用コード再確認などの機能追加と変更が入っています。最新の仕様は `README.md` および実装を参照してください。
+
 - 作成日：2026-11-28
 - 状態：承認待ち
 - 置き場所：`webapp/schedule-adjustment-app`（GitHub：`MiyazakiTakumi-724/schedule-adjustment-app`）

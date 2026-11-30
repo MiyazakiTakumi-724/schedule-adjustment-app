@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckIcon, LinkIcon } from "./icons";
 import { secondaryButtonClass } from "./ui";
 import { shareOrCopy } from "@/lib/share";
@@ -9,14 +9,18 @@ import { useCanShare, useOrigin } from "@/lib/useBrowser";
 // onSaved は、コードをコピーしたか、リンクを送った（コピーした）ときに呼ぶ
 export function GuestCodeDetails({ code, eventTitle, onSaved }) {
   const [done, setDone] = useState("");
+  const timerRef = useRef(null);
   // 共有メニューがある端末（スマホなど）は「自分あてに送る」、ない端末（多くのPC）は「リンクをコピー」
   const shareable = useCanShare();
   const origin = useOrigin();
   const personalUrl = origin ? `${origin}/g/${code}` : "";
 
+  useEffect(() => () => clearTimeout(timerRef.current), []);
+
   const flash = (message) => {
+    clearTimeout(timerRef.current);
     setDone(message);
-    setTimeout(() => setDone(""), 2500);
+    timerRef.current = setTimeout(() => setDone(""), 2500);
   };
 
   const copyCode = async () => {
@@ -30,10 +34,11 @@ export function GuestCodeDetails({ code, eventTitle, onSaved }) {
   };
 
   const sendLink = async () => {
+    const shareUrl = personalUrl || `${window.location.origin}/g/${code}`;
     const result = await shareOrCopy({
       title: `${eventTitle}（自分用）`,
       text: `「${eventTitle}」の日程調整に、自分として戻るためのリンクです（人には教えないでください）`,
-      url: personalUrl,
+      url: shareUrl,
     });
     if (result === "copied") flash("専用リンクをコピーしました");
     if (result === "shared" || result === "copied") onSaved?.();

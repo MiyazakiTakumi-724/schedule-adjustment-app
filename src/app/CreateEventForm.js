@@ -2,15 +2,26 @@
 import { useState, useTransition } from "react";
 import { createEvent } from "./actions";
 import { fieldLabelClass, primaryButtonClass, RequiredMark, textFieldClass } from "@/components/ui";
+import { addDays, isValidDate } from "@/lib/dates";
 import { LIMITS } from "@/lib/limits";
 import { submitServerAction } from "@/lib/runServerAction";
+import { MAX_RANGE_DAYS } from "@/lib/schedule";
 
 // 日程調整をはじめるフォーム。作れたら、サーバーがそのまま日程ページへ移す。
 // （<form action> だとエラーのときに入力が消えるので、送信は自分で行い、入力を残す）
 export default function CreateEventForm({ today }) {
   const [error, setError] = useState("");
   const [rangeStart, setRangeStart] = useState("");
+  const [rangeEnd, setRangeEnd] = useState("");
   const [isPending, startTransition] = useTransition();
+  const maxEnd = isValidDate(rangeStart) ? addDays(rangeStart, MAX_RANGE_DAYS - 1) : undefined;
+
+  const handleStartChange = (nextStart) => {
+    setRangeStart(nextStart);
+    if (!isValidDate(nextStart) || !rangeEnd) return;
+    const nextMax = addDays(nextStart, MAX_RANGE_DAYS - 1);
+    if (rangeEnd < nextStart || rangeEnd > nextMax) setRangeEnd("");
+  };
 
   return (
     <form
@@ -54,7 +65,7 @@ export default function CreateEventForm({ today }) {
             min={today}
             aria-label="開始日"
             value={rangeStart}
-            onChange={(event) => setRangeStart(event.target.value)}
+            onChange={(event) => handleStartChange(event.target.value)}
             className={textFieldClass}
           />
           <span className="text-sm text-ink-sub">まで</span>
@@ -63,7 +74,10 @@ export default function CreateEventForm({ today }) {
             type="date"
             required
             min={rangeStart || today}
+            max={maxEnd}
             aria-label="終了日"
+            value={rangeEnd}
+            onChange={(event) => setRangeEnd(event.target.value)}
             className={textFieldClass}
           />
         </div>

@@ -15,8 +15,10 @@ const {
   clearDecision,
   clearVote,
   decideSchedule,
+  getMyRecoveryCode,
   leaveEvent,
   reissueCode,
+  removeMember,
   renameMember,
   replaceAvailability,
   setAvailability,
@@ -169,6 +171,13 @@ describe("availability", () => {
     expect(await unsubmitAvailability("ev")).toEqual({ ok: true });
     expect(me().submitted).toBe(false);
   });
+
+  it("refuses concurrent availability writes when submitAvailability runs simultaneously", async () => {
+    const [submitRes, setRes] = await Promise.all([submitAvailability("ev"), setAvailability("ev", "2026-12-08", "day")]);
+    expect(submitRes).toEqual({ ok: true });
+    expect(setRes).toEqual({ error: "提出済みです。変えるときは「修正する」を押してください" });
+    expect(days("a")).toEqual([]);
+  });
 });
 
 describe("voting", () => {
@@ -240,6 +249,13 @@ describe("my settings", () => {
     expect(newCode).not.toBe(CODE_A);
     expect((await findMemberByCode(normalizeGuestCode(newCode)))?.id).toBe("a");
   });
+
+  it("getMyRecoveryCode returns the formatted current code without invalidating it", async () => {
+    expect(await getMyRecoveryCode("ev")).toEqual({ ok: true, code: "AAAAA-22222" });
+    expect((await findMemberByCode(CODE_A))?.id).toBe("a");
+    fakeCookies.clear();
+    expect(await getMyRecoveryCode("ev")).toEqual(NOT_MEMBER);
+  });
 });
 
 describe("deciding the date", () => {
@@ -273,5 +289,33 @@ describe("deciding the date", () => {
     expect(await decideSchedule("ev", "2027-01-05", "night")).toEqual(INVALID_INPUT);
     expect(await decideSchedule("ev", "2026-12-06", null)).toEqual(INVALID_INPUT);
     expect(await decideSchedule("ev", "2026-12-06", "both")).toEqual(INVALID_INPUT);
+  });
+});
+
+describe("removing members as creator", () => {
+  it("refuses non-creators", async () => {
+    expect(await removeMember("ev", "b")).toEqual({ error: "メンバーを外せるのは作成者だけです" });
+    expect(fakeDb.tables.members.some((m) => m.id === "b")).toBe(true);
+  });
+
+  it("removes an unsubmitted or duplicate member and cascades their availability", async () => {
+    me().isCreator = true;
+    expect(await removeMember("ev", "b")).toEqual({ ok: true });
+    expect(fakeDb.tables.members.some((m) => m.id === "b")).toBe(false);
+    expect(days("b")).toEqual([]);
+  });
+
+  it("refuses removing self or members from another event", async () => {
+    me().isCreator = true;
+    expect(await removeMember("ev", "a")).toEqual({ error: "自分自身は「この日程から抜ける」から抜けてください" });
+    expect(await removeMember("ev", "x")).toEqual({ error: "メンバーが見つかりません。ページを読み込み直してください" });
+    expect(fakeDb.tables.members.some((m) => m.id === "x")).toBe(true);
+    expect(fakeDb.tables.members.some((m) => m.id === "a")).toBe(true);
+  });
+
+  it("refuses invalid member ids", async () => {
+    me().isCreator = true;
+    expect(await removeMember("ev", "")).toEqual(INVALID_INPUT);
+    expect(await removeMember("ev", null)).toEqual(INVALID_INPUT);
   });
 });

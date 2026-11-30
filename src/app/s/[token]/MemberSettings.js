@@ -1,17 +1,26 @@
 "use client";
 import { useState, useTransition } from "react";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { GuestCodeDetails } from "@/components/GuestCodePanel";
+import Modal from "@/components/Modal";
 import { secondaryButtonClass, textButtonClass, textFieldClass } from "@/components/ui";
 import { LIMITS } from "@/lib/limits";
-import { submitServerAction } from "@/lib/runServerAction";
-import { leaveEvent, reissueCode, renameMember } from "./actions";
+import { runServerAction, submitServerAction } from "@/lib/runServerAction";
+import { getMyRecoveryCode, leaveEvent, reissueCode, renameMember } from "./actions";
 
-// 自分の設定（参加している人だけ）：ニックネームの変更、コードの発行し直し、この日程から抜ける
+// 自分の設定（参加している人だけ）：ニックネームの変更、コードの確認・発行し直し、この日程から抜ける
 export default function MemberSettings({ event, me }) {
   const [confirmDialog, confirm] = useConfirm();
   const [isPending, startTransition] = useTransition();
+  const [prevServerName, setPrevServerName] = useState(me.name);
   const [name, setName] = useState(me.name);
   const [message, setMessage] = useState(null);
+  const [viewingCode, setViewingCode] = useState("");
+
+  if (me.name !== prevServerName) {
+    setPrevServerName(me.name);
+    setName(me.name);
+  }
 
   // 失敗したときだけエラーを出す（成功したらサーバーが画面を移す・描き直す）
   const run = (action, done) => {
@@ -27,6 +36,15 @@ export default function MemberSettings({ event, me }) {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
     run(() => renameMember(event.id, null, formData), "ニックネームを変えました");
+  };
+
+  const viewCode = () => {
+    setMessage(null);
+    startTransition(async () => {
+      const result = await runServerAction(() => getMyRecoveryCode(event.id));
+      if (result.error) setMessage({ error: true, text: result.error });
+      else if (result.code) setViewingCode(result.code);
+    });
   };
 
   const reissue = async () => {
@@ -80,14 +98,28 @@ export default function MemberSettings({ event, me }) {
           {message.text}
         </p>
       )}
-      <div className="flex flex-wrap justify-between gap-2 border-t border-line-soft pt-3">
-        <button type="button" onClick={reissue} disabled={isPending} className={`${textButtonClass} -ml-2.5 hover:text-ink`}>
-          復帰用コードを発行し直す
-        </button>
-        <button type="button" onClick={leave} disabled={isPending} className={`${textButtonClass} -mr-2.5 hover:text-danger`}>
+      <div className="flex flex-col items-start gap-1 border-t border-line-soft pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex flex-col items-start gap-1 sm:flex-row sm:flex-wrap sm:gap-x-2">
+          <button type="button" onClick={viewCode} disabled={isPending} className={`${textButtonClass} -ml-2.5 hover:text-primary`}>
+            今の復帰用コードを見る
+          </button>
+          <button type="button" onClick={reissue} disabled={isPending} className={`${textButtonClass} -ml-2.5 hover:text-ink sm:ml-0`}>
+            復帰用コードを発行し直す
+          </button>
+        </div>
+        <button type="button" onClick={leave} disabled={isPending} className={`${textButtonClass} -ml-2.5 hover:text-danger sm:-mr-2.5 sm:ml-0`}>
           この日程から抜ける
         </button>
       </div>
+      {viewingCode && (
+        <Modal
+          title="今の復帰用コード"
+          description="いま使っているコードや別の端末のリンクを無効にせず、そのまま確認できます。"
+          onClose={() => setViewingCode("")}
+        >
+          <GuestCodeDetails code={viewingCode} eventTitle={event.title} />
+        </Modal>
+      )}
       {confirmDialog}
     </section>
   );

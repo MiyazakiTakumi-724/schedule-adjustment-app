@@ -10,7 +10,13 @@ import Modal from "./Modal";
 export function useConfirm() {
   const [request, setRequest] = useState(null);
 
-  const confirm = (options) => new Promise((resolve) => setRequest({ ...options, resolve }));
+  const confirm = (options) =>
+    new Promise((resolve) =>
+      setRequest((prev) => {
+        prev?.resolve(false);
+        return { ...options, resolve };
+      })
+    );
   const close = (result) => {
     request?.resolve(result);
     setRequest(null);
@@ -21,13 +27,14 @@ export function useConfirm() {
       <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
         <button
           type="button"
+          data-autofocus={request.danger ? "true" : undefined}
           onClick={() => close(false)}
           className="inline-flex min-h-12 items-center justify-center rounded-lg px-5 text-[15px] font-bold text-ink-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-primary">
           キャンセル
         </button>
         <button
           type="button"
-          autoFocus
+          data-autofocus={!request.danger ? "true" : undefined}
           onClick={() => close(true)}
           className={`inline-flex min-h-12 items-center justify-center rounded-lg px-6 text-[15px] font-bold text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink ${
             request.danger ? "bg-danger hover:opacity-90" : "bg-primary hover:bg-primary-hover"

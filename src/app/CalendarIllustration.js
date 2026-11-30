@@ -1,4 +1,5 @@
 import SlotChip from "@/components/SlotChip";
+import { WEEKDAYS } from "@/lib/dates";
 
 // トップページの右に置く、カレンダーの絵（飾り）。4人の忘年会で、12/12(土)の夜に決まった例
 const MARKS = {
@@ -10,7 +11,6 @@ const MARKS = {
   19: "both",
 };
 const DECIDED_DAY = 12;
-const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
 // 2026年12月は火曜日から始まる
 const FIRST_WEEKDAY = 2;
 

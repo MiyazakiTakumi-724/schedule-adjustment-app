@@ -5,7 +5,7 @@ import SiteFooter from "@/components/SiteFooter";
 import TravelAppPromo from "@/components/TravelAppPromo";
 import { formatDateRange, todayInJapan } from "@/lib/dates";
 import { loadEventByToken } from "@/lib/events";
-import { getMember, readMemberCode } from "@/lib/memberSession";
+import { getMember, isCreatorBrowser, readMemberCode } from "@/lib/memberSession";
 import ScheduleClient from "./ScheduleClient";
 
 // メタデータとページ本体で、同じリクエストの中では1回だけ読む
@@ -39,6 +39,7 @@ export default async function SchedulePage({ params, searchParams }) {
   if (!event) notFound();
 
   const me = await getMember(event.id);
+  const canClaimCreator = !me && !event.members.some((m) => m.isCreator) && (await isCreatorBrowser(event));
   // 参加した直後・コードを発行し直した直後だけ、Cookie のコードを見せる
   const code = me && (joined === "1" || reissued === "1") ? await readMemberCode(event.id) : null;
   const sheet = code ? { code, kind: reissued === "1" ? "reissued" : "joined" } : null;
@@ -73,6 +74,7 @@ export default async function SchedulePage({ params, searchParams }) {
           }}
           members={members}
           meId={me?.id ?? null}
+          isCreatorBrowser={canClaimCreator}
           sheet={sheet}
         />
       </main>

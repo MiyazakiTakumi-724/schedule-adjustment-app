@@ -6,9 +6,10 @@ import { verifyCode } from "@/lib/memberSession";
 export async function GET(request, { params }) {
   const { code } = await params;
   const result = await verifyCode(code);
-  if (!result.ok) return NextResponse.redirect(new URL("/?code=invalid", request.url));
+  const headers = { "Cache-Control": "no-store" };
+  if (!result.ok) return NextResponse.redirect(new URL("/?code=invalid", request.url), { headers });
 
-  const response = NextResponse.redirect(new URL(`/s/${result.token}`, request.url));
+  const response = NextResponse.redirect(new URL(`/s/${result.token}`, request.url), { headers });
   response.cookies.set(memberCookieName(result.eventId), result.code, MEMBER_COOKIE_OPTIONS);
   return response;
 }
