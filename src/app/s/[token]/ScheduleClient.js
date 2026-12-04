@@ -27,6 +27,7 @@ import MemberManageModal from "./MemberManageModal";
 import MemberSettings from "./MemberSettings";
 import VoteSection from "./VoteSection";
 import { formatShortDate } from "@/lib/dates";
+import { schedulePhase } from "@/lib/schedule";
 
 // 自分の行ける日への変更を、サーバーの応答を待たずに画面へ反映する
 function applyChange(list, change) {
@@ -75,6 +76,7 @@ export default function ScheduleClient({ event, members, meId, isCreatorBrowser 
         : m
     );
   const me = view.find((m) => m.id === meId) ?? null;
+  const phase = schedulePhase(view);
 
   const run = (area, optimistic, action) => {
     setError(null);
@@ -213,21 +215,23 @@ export default function ScheduleClient({ event, members, meId, isCreatorBrowser 
           setManagingMembers(true);
         }}
       />
-      <VoteSection
-        event={event}
-        members={view}
-        me={me}
-        decided={decided}
-        onDecide={decide}
-        onClearDecision={undecide}
-        onManageMembers={() => {
-          setError(null);
-          setManagingMembers(true);
-        }}
-        error={error?.area === "vote" ? <ErrorMessage text={error.text} /> : null}
-        onVote={(date, part) => run("vote", () => setMyVote({ date, part }), () => castVote(event.id, date, part))}
-        onClear={() => run("vote", () => setMyVote(null), () => clearVote(event.id))}
-      />
+      {phase === "voting" && (
+        <VoteSection
+          event={event}
+          members={view}
+          me={me}
+          decided={decided}
+          onDecide={decide}
+          onClearDecision={undecide}
+          onManageMembers={() => {
+            setError(null);
+            setManagingMembers(true);
+          }}
+          error={error?.area === "vote" ? <ErrorMessage text={error.text} /> : null}
+          onVote={(date, part) => run("vote", () => setMyVote({ date, part }), () => castVote(event.id, date, part))}
+          onClear={() => run("vote", () => setMyVote(null), () => clearVote(event.id))}
+        />
+      )}
       {me && <MemberSettings event={event} me={me} />}
       {managingMembers && me?.isCreator && (
         <MemberManageModal

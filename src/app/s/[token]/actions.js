@@ -237,13 +237,13 @@ export async function clearDecision(eventId) {
   return { ok: true };
 }
 
-// 未提出・重複しているメンバーを外す（作成者だけ。自分自身は下の「この日程から抜ける」を使う）
+// 未提出・重複しているメンバーを外す（作成者だけ。自分自身は下の「このプロジェクトから抜ける」を使う）
 export async function removeMember(eventId, targetMemberId) {
   const { me, event, error } = await requireMe(eventId);
   if (error) return { error };
   if (!me.isCreator) return { error: "メンバーを外せるのは作成者だけです" };
   if (typeof targetMemberId !== "string" || !targetMemberId) return INVALID_INPUT;
-  if (targetMemberId === me.id) return { error: "自分自身は「この日程から抜ける」から抜けてください" };
+  if (targetMemberId === me.id) return { error: "自分自身は「このプロジェクトから抜ける」から抜けてください" };
 
   const deleted = await prisma.member.deleteMany({ where: { id: targetMemberId, eventId: event.id } });
   if (deleted.count === 0) return { error: "メンバーが見つかりません。ページを読み込み直してください" };

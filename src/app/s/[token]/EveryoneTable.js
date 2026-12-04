@@ -10,6 +10,8 @@ import { covers, PART_LABELS, partsOf } from "@/lib/schedule";
 export default function EveryoneTable({ event, members, meId, decided, isCreator = false, onManageMembers }) {
   const [hideEmpty, setHideEmpty] = useState(false);
   const submitted = members.filter((m) => m.submitted);
+  if (submitted.length === 0) return null;
+
   const waiting = members.filter((m) => !m.submitted);
   const hasOthers = members.some((m) => m.id !== meId);
   const parts = partsOf(event);
@@ -75,9 +77,7 @@ export default function EveryoneTable({ event, members, meId, decided, isCreator
         </p>
       )}
 
-      {submitted.length === 0 ? (
-        <p className="rounded-xl bg-paper px-4.5 py-6 text-center text-sm text-ink-muted">提出した人の行ける日が、ここに並びます。</p>
-      ) : dates.length === 0 ? (
+      {dates.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-xl bg-paper px-6 py-8 text-center">
           <p className="font-bold">行ける人がいる日はまだありません</p>
           <button

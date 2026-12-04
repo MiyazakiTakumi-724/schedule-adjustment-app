@@ -2,7 +2,6 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import SiteHeader, { BackToTopLink } from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
-import TravelAppPromo from "@/components/TravelAppPromo";
 import { formatDateRange, todayInJapan } from "@/lib/dates";
 import { loadEventByToken } from "@/lib/events";
 import { getMember, isCreatorBrowser, readMemberCode } from "@/lib/memberSession";
@@ -78,7 +77,6 @@ export default async function SchedulePage({ params, searchParams }) {
           sheet={sheet}
         />
       </main>
-      <TravelAppPromo />
       <SiteFooter />
     </div>
   );

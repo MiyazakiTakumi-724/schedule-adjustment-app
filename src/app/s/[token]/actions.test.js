@@ -307,7 +307,7 @@ describe("removing members as creator", () => {
 
   it("refuses removing self or members from another event", async () => {
     me().isCreator = true;
-    expect(await removeMember("ev", "a")).toEqual({ error: "自分自身は「この日程から抜ける」から抜けてください" });
+    expect(await removeMember("ev", "a")).toEqual({ error: "自分自身は「このプロジェクトから抜ける」から抜けてください" });
     expect(await removeMember("ev", "x")).toEqual({ error: "メンバーが見つかりません。ページを読み込み直してください" });
     expect(fakeDb.tables.members.some((m) => m.id === "x")).toBe(true);
     expect(fakeDb.tables.members.some((m) => m.id === "a")).toBe(true);
