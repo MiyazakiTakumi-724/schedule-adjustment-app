@@ -14,12 +14,6 @@ const CODE_INVALID = "コードが見つかりません。入力した文字を�
 // トップページは旅行清算アプリと同じく広めにする
 const WIDE = "max-w-280";
 
-const points = [
-  ["ログイン", "なしで使える"],
-  ["昼・夜", "も聞ける"],
-  ["作成者", "が日程を確定"],
-];
-
 // 使い方。ひとことずつで流れが分かるようにする（くわしい使い方のページは作らない）
 const steps = [
   { title: "日程調整をはじめる", description: "タイトルと候補の期間を入れるだけ。昼・夜も聞けます。" },
@@ -39,23 +33,15 @@ export default async function Home({ searchParams }) {
       <SiteHeader width={WIDE} />
 
       <main className="flex-1">
-        {/* スマホでは「タイトル → 説明 → 参加中の日程 → 日程を決める → カレンダーの絵」の順に縦に並べる */}
-        <section className={`mx-auto grid w-full ${WIDE} gap-12 px-5 pt-6 pb-16 sm:px-6 md:grid-cols-[1.1fr_1fr] md:gap-14 md:pt-14 md:pb-20`}>
+        {/* PCは左右2列（右の絵は位置を固定して折り畳み開閉で動かないようにする）、スマホは絵を出さない */}
+        <section className={`mx-auto grid w-full ${WIDE} items-start gap-12 px-5 pt-6 pb-16 sm:px-6 md:grid-cols-[1.1fr_1fr] md:gap-14 md:pt-14 md:pb-20`}>
           <div className="flex min-w-0 flex-col">
             <h1 className="heading text-[clamp(38px,6vw,64px)] leading-[1.2]">
               日程<span className="text-primary">調整</span>アプリ
             </h1>
             <p className="phrase mt-4 max-w-[26em] text-[17px] leading-[1.9] text-ink-sub">
-              飲み会などの日程を、みんなの行ける日から決められます。タイトルと期間を入れて、できたリンクを送るだけです。
+              タイトルと期間を入れてリンクを送るだけ。みんなの行ける日から日程を決められます。
             </p>
-            <ul className="mt-5 flex flex-wrap gap-2.5">
-              {points.map(([strong, rest]) => (
-                <li key={strong} className="rounded-full bg-paper px-3.5 py-1.5 text-[13px] font-bold text-ink-sub">
-                  <b className="text-primary">{strong}</b>
-                  {rest}
-                </li>
-              ))}
-            </ul>
 
             <div className="mt-8 flex w-full max-w-lg flex-col gap-4">
               {events.length > 0 && (
@@ -95,16 +81,26 @@ export default async function Home({ searchParams }) {
                 <CreateEventForm today={today} />
               </section>
 
-              <div className="rounded-xl bg-paper px-5 py-5 sm:px-7">
-                <GuestCodeForm action={signInWithCode} initialError={code === "invalid" ? CODE_INVALID : ""} />
-                <p className="phrase mt-2 text-xs leading-relaxed text-ink-muted">
-                  別のスマホやパソコンで参加した日程は、参加したときに出たコードで戻れます。
-                </p>
-              </div>
+              <details open={code === "invalid" || undefined} className="group rounded-xl bg-paper px-5 py-2.5 sm:px-7">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-bold text-primary transition-colors hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+                  <span
+                    aria-hidden="true"
+                    className="text-xs transition-transform motion-reduce:transition-none group-open:rotate-180">
+                    ▾
+                  </span>
+                  別のスマホ・復帰用コードでお持ちの方はこちら
+                </summary>
+                <div className="mt-2.5 border-t border-line-soft pt-3 pb-2">
+                  <GuestCodeForm action={signInWithCode} initialError={code === "invalid" ? CODE_INVALID : ""} />
+                  <p className="phrase mt-2 text-xs leading-relaxed text-ink-muted">
+                    別のスマホやパソコンで参加した日程は、参加したときに出たコードで戻れます。
+                  </p>
+                </div>
+              </details>
             </div>
           </div>
 
-          <div className="md:sticky md:top-10 md:self-start md:pt-10">
+          <div className="hidden md:sticky md:top-10 md:block md:self-start md:pt-10">
             <CalendarIllustration />
           </div>
         </section>
@@ -114,29 +110,24 @@ export default async function Home({ searchParams }) {
             <h2 id="how-heading" className="heading text-3xl">
               使い方
             </h2>
-            {/* 手順を、線でつないだ点で並べる */}
-            <div className="relative mt-9">
-              <div
-                aria-hidden="true"
-                className="absolute top-3 bottom-3 left-[11px] w-1.5 rounded-full bg-primary md:top-[11px] md:right-3 md:bottom-auto md:left-3 md:h-1.5 md:w-auto"
-              />
-              <ol className="relative grid gap-7 md:grid-cols-4 md:gap-0">
-                {steps.map((step, index) => (
-                  <li key={step.title} className="relative pl-12 md:pl-0 md:pr-6">
-                    <span
-                      aria-hidden="true"
-                      className={`absolute top-0 left-0 block size-7 rounded-full border-[6px] bg-paper md:relative ${
-                        index === steps.length - 1 ? "border-slot-day" : "border-primary"
-                      }`}
-                    />
-                    <h3 className="heading text-lg md:mt-4.5">{step.title}</h3>
-                    <p className="phrase mt-1.5 max-w-[18em] text-[15px] leading-[1.8] text-ink-sub md:max-w-none md:text-sm">
+            {/* モックと揃えた番号付きステップ */}
+            <ol className="mt-8 grid gap-6 sm:grid-cols-2 md:mt-10 md:grid-cols-4 md:gap-6">
+              {steps.map((step, index) => (
+                <li key={step.title} className="flex items-start gap-3.5 md:flex-col md:gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-sm font-bold text-white">
+                    {index + 1}
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="heading text-[17px] leading-snug md:text-lg">{step.title}</h3>
+                    <p className="phrase mt-1 max-w-[20em] text-[14px] leading-[1.75] text-ink-sub md:max-w-none">
                       {step.description}
                     </p>
-                  </li>
-                ))}
-              </ol>
-            </div>
+                  </div>
+                </li>
+              ))}
+            </ol>
 
             {/* 使い方を読み終えた位置から、上まで戻らずに始められるようにする */}
             <div className="mt-12 flex flex-col items-start gap-4 border-t-2 border-dashed border-line-dashed pt-9 sm:flex-row sm:items-center sm:justify-between">

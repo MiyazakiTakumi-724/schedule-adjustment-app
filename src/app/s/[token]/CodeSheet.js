@@ -40,9 +40,9 @@ export default function CodeSheet({ event, sheet }) {
       <Modal title={HEADINGS[sheet.kind]}>
         <div className="flex flex-col gap-4">
           {/* コードをなくすと別の端末から戻れなくなるのが一番困るので、コードのすぐ上で必ず控えてもらう */}
-          <div className="rounded-lg border-[1.5px] border-danger/40 bg-[#FCECE8] px-3.5 py-3">
-            <p className="font-bold text-danger">コードを控えてください</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-ink-sub">
+          <div className="rounded-r-lg border-l-4 border-[#B42F23] bg-[#FCECE8] px-3.5 py-2.5">
+            <p className="font-bold text-[#B42F23]">コードを控えてください</p>
+            <p className="mt-0.5 text-[13px] leading-relaxed text-ink-sub">
               別のスマホやブラウザで開くときに必要です。このブラウザなら、次からはトップページから開けます。
             </p>
           </div>

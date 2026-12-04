@@ -48,8 +48,8 @@ export function GuestCodeDetails({ code, eventTitle, onSaved }) {
   return (
     <div className="flex flex-col gap-3">
       <div>
-        <p className="text-xs font-bold text-ink-muted">復帰用コード</p>
-        <p className="mt-1 heading text-[32px] leading-tight tracking-wider text-primary">{code}</p>
+        <p className="text-[13px] font-bold text-ink-muted">復帰用コード</p>
+        <p className="mt-0.5 heading text-[32px] leading-tight tracking-wider text-primary">{code}</p>
       </div>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={copyCode} className={`${secondaryButtonClass} min-h-12 px-2 text-sm whitespace-nowrap`}>
@@ -67,11 +67,16 @@ export function GuestCodeDetails({ code, eventTitle, onSaved }) {
         </p>
       )}
       {personalUrl && (
-        <p className="text-xs leading-relaxed text-ink-muted">
-          専用リンク：<span className="break-all text-ink-sub select-all">{personalUrl}</span>
-        </p>
+        <div className="rounded-lg bg-ground/60 px-3 py-2 text-[13px] leading-relaxed">
+          <p className="font-bold text-ink-muted">専用リンク：</p>
+          <p className="font-mono text-ink-sub wrap-anywhere select-all">
+            {origin}/g/
+            <wbr />
+            <span className="font-bold whitespace-nowrap text-ink">{code}</span>
+          </p>
+        </div>
       )}
-      <p className="text-xs leading-relaxed font-bold text-danger">
+      <p className="text-[13px] leading-relaxed font-bold text-danger">
         このコードとリンクを知っている人は、あなたとして操作できます。本人以外には見せないでください。
       </p>
     </div>

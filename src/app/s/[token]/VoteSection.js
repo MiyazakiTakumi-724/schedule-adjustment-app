@@ -46,7 +46,7 @@ export default function VoteSection({
       {decided && (
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-xl border-[1.5px] border-primary bg-line-soft px-4.5 py-3">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-sm font-bold text-primary">決まった日程</span>
+            <span className="text-sm font-bold text-primary-hover">決まった日程</span>
             <DecidedLabel event={event} decided={decided} />
           </span>
           {isCreator && (
@@ -75,7 +75,7 @@ export default function VoteSection({
             <button
               type="button"
               onClick={onManageMembers}
-              className="inline-flex min-h-9 shrink-0 items-center text-xs font-bold text-primary transition-colors hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-primary">
+              className="inline-flex min-h-11 shrink-0 items-center text-xs font-bold text-primary transition-colors hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-primary">
               未提出の人を外す
             </button>
           )}
@@ -130,7 +130,7 @@ export default function VoteSection({
                         )}
                         {isDecided && <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] text-white">確定</span>}
                         {!isDecided && leading && (
-                          <span className="rounded-full bg-line-soft px-2 py-0.5 text-[11px] text-primary">いちばん人気</span>
+                          <span className="rounded-full bg-line-soft px-2 py-0.5 text-[11px] font-bold text-primary-hover">いちばん人気</span>
                         )}
                       </span>
                       <span className="truncate text-xs text-ink-muted">

@@ -16,6 +16,7 @@ export default function EveryoneTable({ event, members, meId, decided, isCreator
 
   const slotsByMember = new Map(submitted.map((m) => [m.id, new Map(m.availability.map((a) => [a.date, a.slot]))]));
   const countsByDate = new Map();
+  let emptyCount = 0;
   for (const date of eachDay(event.rangeStart, event.rangeEnd)) {
     let anyCount = 0;
     const partCounts = Object.fromEntries(parts.map((p) => [p ?? "all", 0]));
@@ -27,6 +28,7 @@ export default function EveryoneTable({ event, members, meId, decided, isCreator
         if (covers(slot, p)) partCounts[p ?? "all"] += 1;
       }
     }
+    if (anyCount === 0) emptyCount += 1;
     if (!hideEmpty || anyCount > 0) countsByDate.set(date, partCounts);
   }
 
@@ -43,22 +45,25 @@ export default function EveryoneTable({ event, members, meId, decided, isCreator
 
   return (
     <section aria-labelledby="everyone" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h2 id="everyone" className="text-lg font-black">
           みんなの行ける日
         </h2>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {submitted.length > 0 && (
-            <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm text-ink-sub">
-              <input type="checkbox" checked={hideEmpty} onChange={(e) => setHideEmpty(e.target.checked)} className="size-4 accent-primary" />
-              行ける人がいない日を隠す
-            </label>
+            <button
+              type="button"
+              aria-pressed={hideEmpty}
+              onClick={() => setHideEmpty((current) => !current)}
+              className="inline-flex min-h-11 items-center rounded-full border-[1.5px] border-[#60937B] bg-paper px-3.5 text-sm font-bold text-ink-sub transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-white focus-visible:outline-2 focus-visible:outline-primary">
+              0人の日を隠す{emptyCount > 0 && `（${emptyCount}日）`}
+            </button>
           )}
           {isCreator && hasOthers && (
             <button
               type="button"
               onClick={onManageMembers}
-              className="inline-flex min-h-9 items-center text-xs font-bold text-primary transition-colors hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-primary">
+              className="inline-flex min-h-11 items-center px-1 text-xs font-bold text-primary transition-colors hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-primary">
               メンバーを整理
             </button>
           )}
@@ -72,8 +77,22 @@ export default function EveryoneTable({ event, members, meId, decided, isCreator
 
       {submitted.length === 0 ? (
         <p className="rounded-xl bg-paper px-4.5 py-6 text-center text-sm text-ink-muted">提出した人の行ける日が、ここに並びます。</p>
+      ) : dates.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 rounded-xl bg-paper px-6 py-8 text-center">
+          <p className="font-bold">行ける人がいる日はまだありません</p>
+          <button
+            type="button"
+            onClick={() => setHideEmpty(false)}
+            className="inline-flex min-h-11 items-center px-3 text-sm font-bold text-primary transition-colors hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-primary">
+            すべての日を表示する
+          </button>
+        </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl bg-paper">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-labelledby="everyone"
+          className="overflow-x-auto rounded-xl bg-paper focus-visible:outline-2 focus-visible:outline-primary">
           <table className="border-separate border-spacing-0 text-sm">
             <thead>
               <tr>
